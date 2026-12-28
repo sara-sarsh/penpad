@@ -3,6 +3,13 @@
 All notable changes to **PenPad** are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.1.2] - 2026-12-29
+
+### Added
+- **3D App Icon (`Assets/AppIcon.icns`, `Assets/AppIcon.png`):** Custom macOS squircle 3D icon with frosted dark-glass drawing pad, brushed-silver stylus, and glowing cyan-to-indigo stroke.
+- **iPad PWA Icons (`Web/apple-touch-icon.png`, `Web/icon-512.png`):** Full-bleed Home Screen and manifest icons served directly by `PenPadServer`.
+- Embedded the 3D icon at the top of `README.md` and `README.fa.md`.
+
 ## [1.1.1] - 2026-12-29
 
 ### Added
