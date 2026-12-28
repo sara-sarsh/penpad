@@ -157,6 +157,44 @@ enum CoordinateTests {
         assertEqual(AppLanguage.current.isRTL, true, "FA is RTL")
         AppLanguage.current = savedLang
 
+        // 10. Scribble protocol parsing
+        assertEqual(PenPadCommand.parse("scribble_warmup"), .scribbleWarmup, "Parse scribble_warmup")
+        assertEqual(PenPadCommand.parse("focus_check"), .checkFocus, "Parse focus_check")
+        assertEqual(PenPadCommand.parse("text|سلام دنیا"), .typeText("سلام دنیا"), "Parse text command")
+        assertEqual(PenPadCommand.parse("cmd|del|5"), .deleteChars(5), "Parse deleteChars")
+        assertEqual(PenPadCommand.parse("cmd|space"), .shortcut("space"), "Parse space shortcut")
+        assertEqual(PenPadCommand.parse("cmd|backspace"), .shortcut("backspace"), "Parse backspace shortcut")
+        assertEqual(PenPadCommand.parse("cmd|enter"), .shortcut("enter"), "Parse enter shortcut")
+        if case let .scribbleCommit(json)? = PenPadCommand.parse("scribble|{\"script\":\"fa\",\"w\":800,\"h\":400,\"strokes\":[]}") {
+            assertTrue(json.contains("\"script\":\"fa\""), "scribbleCommit carries JSON payload")
+        } else {
+            fputs("FAIL: expected scribbleCommit\n", stderr)
+            exit(1)
+        }
+
+        // 11. Persian text normalization (Arabic variants, digits, پ چ ژ گ, ZWNJ, mixed EN)
+        assertEqual(PersianTextNormalizer.normalize("سلام خوبى", script: .fa), "سلام خوبی", "Arabic alif maqsura -> Persian yeh")
+        assertEqual(PersianTextNormalizer.normalize("كزارش بروره جطور ميشود", script: .fa), "گزارش پروژه چطور می‌شود", "Normalize Persian non-Arabic letters and ZWNJ")
+        assertEqual(PersianTextNormalizer.normalize("تست ١٢٣", script: .fa), "تست ۱۲۳", "Arabic-Indic digits -> Persian digits")
+        assertEqual(PersianTextNormalizer.normalize("Hello World 123", script: .en), "Hello World 123", "English text untouched")
+        assertEqual(PersianTextNormalizer.normalize("سلام PenPad", script: .auto), "سلام PenPad", "Mixed FA+EN preserved")
+
+        // 12. Stroke rasterization (includes single-point Persian dot)
+        let testPayload = ScribblePayload(
+            script: "fa",
+            w: 1000,
+            h: 500,
+            strokes: [
+                [[0.2, 0.4], [0.25, 0.5], [0.35, 0.48]],
+                [[0.28, 0.36]] // single-point dot
+            ]
+        )
+        let rendered = HandwritingRecognizer.renderStrokesToCGImage(testPayload)
+        assertTrue(rendered != nil, "renderStrokesToCGImage produces CGImage")
+        if let cg = rendered {
+            assertTrue(cg.width >= 320 && cg.height >= 180, "Rendered image meets minimum OCR dimensions")
+        }
+
         print("ALL CoordinateTests PASSED (100%)")
     }
 }
