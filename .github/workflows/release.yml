@@ -47,10 +47,11 @@ jobs:
         run: |
           swiftc -swift-version 5 \
             Sources/PenPadMac/Localization.swift \
+            Sources/PenPadMac/HandwritingRecognizer.swift \
             Sources/PenPadMac/InputInjector.swift \
             Tests/CoordinateTests.swift \
             -o /tmp/penpad_tests \
-            -framework CoreGraphics -framework ApplicationServices
+            -framework CoreGraphics -framework ApplicationServices -framework Vision -framework ImageIO
           /tmp/penpad_tests
           rm -f /tmp/penpad_tests
 
