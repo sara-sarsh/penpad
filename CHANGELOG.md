@@ -3,6 +3,14 @@
 All notable changes to **PenPad** are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.2.0] - 2026-12-29
+
+### Added
+- **Persian & English Scribble Mode (`📝 تایپ / Scribble`):** Explicit toggle on the iPad sidebar with floating script selector (`فارسی / EN / ترکیبی`), auto-commit (`750 ms`) or manual send, quick `Space / Backspace / Enter / Clear` buttons, adaptive left-thumb `Cursor` hold button, editable live preview strip, and 1-tap undo of last typed text.
+- **Offline Vision Handwriting Engine (`HandwritingRecognizer.swift`):** Uses on-device Apple Vision (`ar-SA` / `en-US`) on Apple Silicon with Persian dot-preserving stroke rasterization, Arabic→Persian normalization (`ي/ى/ك/ة` → `ی/ک/ه`, Persian digits, common `پ چ ژ گ` & ZWNJ fixes), and an optional local Ollama VLM hook (`PENPAD_VLM_MODEL`).
+- **Mac Unicode Injection & Focus Detection:** Chunked UTF-16 `CGEventKeyboardSetUnicodeString` typing + event-less Accessibility editable-field check (`focus_check`).
+- Unit tests for Persian normalization, dot-preserving stroke rasterization, and scribble wire commands.
+
 ## [1.1.2] - 2026-12-29
 
 ### Added
