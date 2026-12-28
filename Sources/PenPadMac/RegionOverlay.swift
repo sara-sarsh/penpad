@@ -155,7 +155,7 @@ final class RegionSelectorController {
     private var keyMonitor: Any?
     private var completion: ((CGRect?) -> Void)?
 
-    func beginSelection(completion: @escaping (CGRect?) -> Void) {
+    func beginSelection(instruction: String = "Drag to select writing area — Esc to cancel", completion: @escaping (CGRect?) -> Void) {
         cancel()
         self.completion = completion
 
@@ -195,7 +195,7 @@ final class RegionSelectorController {
             pill.layer?.borderWidth = 1
             pill.layer?.borderColor = NSColor(calibratedRed: 0.25, green: 0.78, blue: 1.0, alpha: 0.6).cgColor
 
-            let label = NSTextField(labelWithString: "کادر محدوده نوشتن را با موس بکشید — Esc برای لغو")
+            let label = NSTextField(labelWithString: instruction)
             label.font = NSFont.systemFont(ofSize: 13.5, weight: .semibold)
             label.textColor = .white
             label.alignment = .center
