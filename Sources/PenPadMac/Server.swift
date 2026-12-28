@@ -217,7 +217,43 @@ final class PenPadServer {
                 headOnly: isHead
             )
 
+        case "/apple-touch-icon.png":
+            let fileURL = webRootURL.appendingPathComponent("apple-touch-icon.png")
+            if let body = try? Data(contentsOf: fileURL) {
+                return httpResponse(
+                    status: "200 OK",
+                    contentType: "image/png",
+                    cacheControl: "public, max-age=86400",
+                    body: body,
+                    headOnly: isHead
+                )
+            }
+            return httpResponse(status: "404 Not Found", contentType: "text/plain; charset=utf-8", body: Data("Not Found".utf8), headOnly: isHead)
+
+        case "/icon-512.png", "/icon.png":
+            let fileURL = webRootURL.appendingPathComponent("icon-512.png")
+            if let body = try? Data(contentsOf: fileURL) {
+                return httpResponse(
+                    status: "200 OK",
+                    contentType: "image/png",
+                    cacheControl: "public, max-age=86400",
+                    body: body,
+                    headOnly: isHead
+                )
+            }
+            return httpResponse(status: "404 Not Found", contentType: "text/plain; charset=utf-8", body: Data("Not Found".utf8), headOnly: isHead)
+
         case "/favicon.ico":
+            let fileURL = webRootURL.appendingPathComponent("apple-touch-icon.png")
+            if let body = try? Data(contentsOf: fileURL) {
+                return httpResponse(
+                    status: "200 OK",
+                    contentType: "image/png",
+                    cacheControl: "public, max-age=86400",
+                    body: body,
+                    headOnly: isHead
+                )
+            }
             return httpResponse(status: "204 No Content", contentType: "image/x-icon", body: Data(), headOnly: true)
 
         default:

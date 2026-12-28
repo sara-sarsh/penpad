@@ -42,6 +42,8 @@ cat > "${CONTENTS_DIR}/Info.plist" << 'EOF'
   <string>PenPad</string>
   <key>CFBundlePackageType</key>
   <string>APPL</string>
+  <key>CFBundleIconFile</key>
+  <string>AppIcon</string>
   <key>CFBundleShortVersionString</key>
   <string>1.1.1</string>
   <key>CFBundleVersion</key>
@@ -57,6 +59,10 @@ cat > "${CONTENTS_DIR}/Info.plist" << 'EOF'
 EOF
 
 cp -R "${ROOT_DIR}/Web/"* "${WEB_DEST}/"
+
+if [ -f "${ROOT_DIR}/Assets/AppIcon.icns" ]; then
+  cp "${ROOT_DIR}/Assets/AppIcon.icns" "${RESOURCES_DIR}/AppIcon.icns"
+fi
 
 codesign --force --deep --sign - "${APP_DIR}"
 echo "Built and signed ${APP_DIR}"

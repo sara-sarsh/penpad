@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="Assets/AppIcon.png" alt="PenPad 3D App Icon" width="128" height="128" />
+
 # PenPad
 
 **Turn any iPad + Apple Pencil or capacitive stylus into a 120 Hz low-latency drawing tablet & precision cursor for macOS — over local Wi-Fi, with zero App Store fees, zero subscriptions, and zero 7-day Xcode expiry.**
