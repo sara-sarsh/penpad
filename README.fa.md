@@ -1,5 +1,9 @@
 <div dir="rtl" style="text-align: right;">
 
+<p align="center">
+  <img src="Assets/AppIcon.png" alt="PenPad 3D App Icon" width="128" height="128" />
+</p>
+
 # PenPad — تبدیل آیپد به قلم نوری واقعی مک
 
 **آیپد و قلم شما (Apple Pencil یا قلم‌های فعال/خازنی چینی) را روی Wi-Fi محلی به یک قلم نوری ۱۲۰ هرتز و مکان‌نمای دقیق برای مک تبدیل کنید — بدون App Store، بدون اشتراک و بدون محدودیت ۷ روزه Xcode.**
