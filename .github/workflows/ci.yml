@@ -6,9 +6,13 @@ on:
   pull_request:
     branches: [main, develop]
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-and-test:
-    runs-on: macos-15
+    runs-on: macos-latest
 
     steps:
       - name: Checkout repository
@@ -18,6 +22,9 @@ jobs:
         run: |
           chmod +x build.sh
           ./build.sh
+
+      - name: Verify code signature
+        run: codesign --verify --deep --strict PenPad.app
 
       - name: Run Swift unit tests
         run: |
@@ -49,3 +56,13 @@ jobs:
               raise SystemExit(res.stderr)
           print("Web/index.html JS syntax check PASSED")
           PY
+
+      - name: Package PenPad.app artifact
+        run: ditto -c -k --sequesterRsrc --keepParent PenPad.app PenPad-macOS.zip
+
+      - name: Upload CI build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PenPad-macOS
+          path: PenPad-macOS.zip
+          retention-days: 7
