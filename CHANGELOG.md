@@ -1,0 +1,31 @@
+# Changelog
+
+All notable changes to **PenPad** are documented in this file.
+Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
+
+## [1.1.0] - 2026-12-29
+
+### Added
+- **Non-selecting Cursor Mode (default):** Moving the stylus moves the Mac cursor without accidentally selecting text.
+- **Double-Tap & Drag:** Double-tap and drag in Cursor mode to select text or draw; quick double-tap performs a normal double-click; left-thumb **Drag** button engages drag/selection immediately.
+- **Bilingual UI & Docs (EN/FA):** Live English/Persian switcher (`EN` / `فارسی`) on both the macOS app and iPad PWA, plus full `README.md` and `README.fa.md`.
+- **Battery Saver Mode (60 Hz):** Caps canvas DPR to `1×` and throttles wireless move updates to ~60 Hz.
+- **AI-Agent Discoverability:** Added `llms.txt` and `AGENTS.md`.
+- **CI & Funding:** Added GitHub Actions macOS build/test workflow (`.github/workflows/ci.yml`), `.github/FUNDING.yml`, `DONATE.md`, and `CONTRIBUTING.md`.
+
+### Changed
+- **Demand-Driven App Nap (macOS):** Latency assertion is acquired only during active input and released after 10 s idle.
+- **Event-Driven Networking (macOS):** Replaced timer-based IP polling with `NWPathMonitor`.
+- **Conditional Accessibility Polling:** Timer stops immediately once Accessibility is granted or the control window is closed.
+- **O(1) Incremental Ink Rendering (iPad):** Draws only the latest quadratic segment during active strokes instead of redrawing the entire stroke history at 120 Hz.
+- **Idle Wake Lock Release & 4 Hz Status Throttle:** Releases screen wake lock after idle timeout and caps DOM status updates to max 4 Hz.
+
+### Fixed
+- Eliminated excessive `CGEvent` cursor location IPC reads at 120 Hz (enabled on demand via `/telemetry` and on discrete pen down/up events).
+
+## [1.0.0] - 2026-12-29
+
+### Added
+- Initial native macOS host app (`PenPad.app`, zero-dependency Swift 5) with QR pairing, Accessibility status, region selector overlay, and click-through border.
+- Fullscreen iPadOS Safari/PWA client with auto palm-rejection (`pen` vs capacitive `touch`), One-Euro pixel-space smoothing, liftoff-hook removal, Absolute/Relative mapping calibration (`60% 1:1` preset), fine X/Y offset, batched coalesced WebSocket transport, and `/telemetry` diagnostic endpoint.
+- Unit tests (`Tests/CoordinateTests.swift`) for Cocoa↔CG coordinate conversion, clamping, wire protocol, and telemetry serialization.
