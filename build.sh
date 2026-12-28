@@ -21,7 +21,9 @@ swiftc \
   -framework CoreGraphics \
   -framework Network \
   -framework CoreImage \
-  -framework ApplicationServices
+  -framework ApplicationServices \
+  -framework Vision \
+  -framework ImageIO
 
 cat > "${CONTENTS_DIR}/Info.plist" << 'EOF'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -45,9 +47,9 @@ cat > "${CONTENTS_DIR}/Info.plist" << 'EOF'
   <key>CFBundleIconFile</key>
   <string>AppIcon</string>
   <key>CFBundleShortVersionString</key>
-  <string>1.1.2</string>
+  <string>1.2.0</string>
   <key>CFBundleVersion</key>
-  <string>4</string>
+  <string>5</string>
   <key>LSMinimumSystemVersion</key>
   <string>13.0</string>
   <key>NSHighResolutionCapable</key>

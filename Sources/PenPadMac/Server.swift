@@ -11,6 +11,7 @@ final class PenPadServer {
     var onServerError: ((String) -> Void)?
 
     private let netQueue = DispatchQueue(label: "com.sara.penpad.net", qos: .userInteractive)
+    private let recognizer = HandwritingRecognizer()
     private var httpListener: NWListener?
     private var wsListener: NWListener?
     private var wsClients: [ObjectIdentifier: NWConnection] = [:]
@@ -380,20 +381,75 @@ final class PenPadServer {
         // Support batched newline-separated commands as well as single commands
         if text.contains("\n") {
             for line in text.split(separator: "\n") {
-                if let cmd = PenPadCommand.parse(String(line)) {
-                    if case .ping = cmd {
-                        sendText("pong", over: conn)
-                    }
-                    injector.dispatch(cmd)
-                }
+                handleSingleCommand(String(line), from: conn)
             }
             return
         }
-        if let cmd = PenPadCommand.parse(text) {
-            if case .ping = cmd {
-                sendText("pong", over: conn)
-            }
+        handleSingleCommand(text, from: conn)
+    }
+
+    private func handleSingleCommand(_ raw: String, from conn: NWConnection) {
+        guard let cmd = PenPadCommand.parse(raw) else { return }
+        switch cmd {
+        case .ping:
+            sendText("pong", over: conn)
             injector.dispatch(cmd)
+
+        case .scribbleWarmup:
+            recognizer.warmUp()
+            sendFocusStatus(to: conn)
+            injector.dispatch(cmd)
+
+        case .checkFocus:
+            sendFocusStatus(to: conn)
+            injector.dispatch(cmd)
+
+        case let .scribbleCommit(json):
+            injector.dispatch(cmd)
+            guard let data = json.data(using: .utf8),
+                  let payload = try? JSONDecoder().decode(ScribblePayload.self, from: data) else {
+                sendJSON([
+                    "type": "scribble_result",
+                    "text": "",
+                    "raw": "",
+                    "ms": 0,
+                    "engine": "invalid_payload"
+                ], over: conn)
+                return
+            }
+            recognizer.recognize(payload) { [weak self] result in
+                guard let self = self else { return }
+                if !result.text.isEmpty {
+                    self.injector.handleTypeText(result.text)
+                }
+                self.sendJSON([
+                    "type": "scribble_result",
+                    "text": result.text,
+                    "raw": result.raw,
+                    "ms": result.elapsedMs,
+                    "engine": result.engine
+                ], over: conn)
+            }
+
+        default:
+            injector.dispatch(cmd)
+        }
+    }
+
+    private func sendFocusStatus(to conn: NWConnection) {
+        let status = InputInjector.focusedFieldStatus()
+        sendJSON([
+            "type": "focus",
+            "editable": status.editable,
+            "app": status.app
+        ], over: conn)
+    }
+
+    private func sendJSON(_ obj: [String: Any], over conn: NWConnection) {
+        guard let data = try? JSONSerialization.data(withJSONObject: obj, options: []),
+              let str = String(data: data, encoding: .utf8) else { return }
+        netQueue.async { [weak self] in
+            self?.sendText(str, over: conn)
         }
     }
 

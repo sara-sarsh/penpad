@@ -39,6 +39,11 @@ enum PenPadCommand: Equatable {
     case relUp(tIpadMs: Double?)
     case relHover(dx: Double, dy: Double, tIpadMs: Double?)
     case meta(padW: Double, padH: Double, dpr: Double, pointerType: String)
+    case scribbleCommit(json: String)
+    case scribbleWarmup
+    case typeText(String)
+    case deleteChars(Int)
+    case checkFocus
     case scroll(dx: Double, dy: Double)
     case rightClick
     case ping
@@ -52,6 +57,22 @@ enum PenPadCommand: Equatable {
         if trimmed == "ping" { return .ping }
         if trimmed == "rd" { return .relDown(tIpadMs: nil) }
         if trimmed == "ru" { return .relUp(tIpadMs: nil) }
+        if trimmed == "scribble_warmup" { return .scribbleWarmup }
+        if trimmed == "focus_check" { return .checkFocus }
+
+        if trimmed.hasPrefix("scribble|") {
+            let json = String(trimmed.dropFirst("scribble|".count))
+            return json.isEmpty ? nil : .scribbleCommit(json: json)
+        }
+        if trimmed.hasPrefix("text|") {
+            let value = String(trimmed.dropFirst("text|".count))
+            return value.isEmpty ? nil : .typeText(value)
+        }
+        if trimmed.hasPrefix("cmd|del|") {
+            let countStr = String(trimmed.dropFirst("cmd|del|".count))
+            guard let count = Int(countStr), count > 0 else { return nil }
+            return .deleteChars(count)
+        }
 
         let parts = trimmed.split(separator: "|", omittingEmptySubsequences: false)
         guard let op = parts.first else { return nil }
@@ -261,6 +282,50 @@ final class InputInjector {
             _ = CGRequestPostEventAccess()
         }
         return AXIsProcessTrusted() && CGPreflightPostEventAccess()
+    }
+
+    static func focusedFieldStatus() -> (editable: Bool, app: String) {
+        guard AXIsProcessTrusted() else {
+            return (false, "")
+        }
+        let systemWide = AXUIElementCreateSystemWide()
+
+        var appName = ""
+        var focusedAppRef: CFTypeRef?
+        if AXUIElementCopyAttributeValue(systemWide, kAXFocusedApplicationAttribute as CFString, &focusedAppRef) == .success,
+           let appEl = focusedAppRef {
+            var titleRef: CFTypeRef?
+            if AXUIElementCopyAttributeValue(appEl as! AXUIElement, kAXTitleAttribute as CFString, &titleRef) == .success,
+               let title = titleRef as? String {
+                appName = title
+            }
+        }
+
+        var focusedRef: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(systemWide, kAXFocusedUIElementAttribute as CFString, &focusedRef) == .success,
+              let focused = focusedRef else {
+            return (false, appName)
+        }
+        let element = focused as! AXUIElement
+
+        let editableRoles: Set<String> = [
+            "AXTextField", "AXTextArea", "AXSearchField", "AXComboBox"
+        ]
+        var roleRef: CFTypeRef?
+        var role = ""
+        if AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &roleRef) == .success,
+           let r = roleRef as? String {
+            role = r
+        }
+
+        var valueSettable: DarwinBoolean = false
+        let hasSettableValue = (AXUIElementIsAttributeSettable(element, kAXValueAttribute as CFString, &valueSettable) == .success && valueSettable.boolValue)
+
+        var selSettable: DarwinBoolean = false
+        let hasSettableSelection = (AXUIElementIsAttributeSettable(element, kAXSelectedTextAttribute as CFString, &selSettable) == .success && selSettable.boolValue)
+
+        let editable = editableRoles.contains(role) || hasSettableValue || hasSettableSelection
+        return (editable, appName)
     }
 
     private func recordTelemetry(_ summary: String, isRealInput: Bool = true) {
@@ -552,6 +617,18 @@ final class InputInjector {
             _iPadMeta = IPadMeta(padW: padW, padH: padH, dpr: dpr, pointerType: pointerType)
             stateLock.unlock()
             recordTelemetry("meta", isRealInput: false)
+        case .scribbleCommit:
+            recordTelemetry("scribble")
+        case .scribbleWarmup:
+            recordTelemetry("scribble_warmup", isRealInput: false)
+        case let .typeText(text):
+            recordTelemetry("text")
+            handleTypeText(text)
+        case let .deleteChars(count):
+            recordTelemetry("del:\(count)")
+            handleDeleteChars(count)
+        case .checkFocus:
+            recordTelemetry("focus_check", isRealInput: false)
         case let .scroll(dx, dy):
             recordTelemetry("scroll")
             handleScroll(dx: dx, dy: dy)
@@ -902,6 +979,15 @@ final class InputInjector {
         case "escape", "esc":
             keyCode = 53
             flags = []
+        case "space":
+            keyCode = 49
+            flags = []
+        case "backspace", "delete":
+            keyCode = 51
+            flags = []
+        case "enter", "return":
+            keyCode = 36
+            flags = []
         default:
             return
         }
@@ -912,6 +998,50 @@ final class InputInjector {
         up.flags = flags
         down.post(tap: .cghidEventTap)
         up.post(tap: .cghidEventTap)
+    }
+
+    func handleDeleteChars(_ count: Int) {
+        stateLock.lock()
+        guard !_isPaused else { stateLock.unlock(); return }
+        stateLock.unlock()
+
+        let safeCount = min(max(count, 0), 200)
+        guard safeCount > 0 else { return }
+        for _ in 0..<safeCount {
+            guard let down = CGEvent(keyboardEventSource: eventSource, virtualKey: 51, keyDown: true),
+                  let up = CGEvent(keyboardEventSource: eventSource, virtualKey: 51, keyDown: false) else { break }
+            down.flags = []
+            up.flags = []
+            down.post(tap: .cghidEventTap)
+            up.post(tap: .cghidEventTap)
+            usleep(1200)
+        }
+    }
+
+    func handleTypeText(_ text: String) {
+        stateLock.lock()
+        guard !_isPaused else { stateLock.unlock(); return }
+        stateLock.unlock()
+
+        guard !text.isEmpty else { return }
+        let utf16 = Array(text.utf16)
+        let chunkSize = 16
+        var idx = 0
+        while idx < utf16.count {
+            let end = min(idx + chunkSize, utf16.count)
+            var chunk = Array(utf16[idx..<end])
+            if let down = CGEvent(keyboardEventSource: eventSource, virtualKey: 0, keyDown: true),
+               let up = CGEvent(keyboardEventSource: eventSource, virtualKey: 0, keyDown: false) {
+                down.keyboardSetUnicodeString(stringLength: chunk.count, unicodeString: &chunk)
+                up.keyboardSetUnicodeString(stringLength: chunk.count, unicodeString: &chunk)
+                down.post(tap: .cghidEventTap)
+                up.post(tap: .cghidEventTap)
+            }
+            idx = end
+            if idx < utf16.count {
+                usleep(2000)
+            }
+        }
     }
 
     func setModifier(_ name: String, active: Bool) {
