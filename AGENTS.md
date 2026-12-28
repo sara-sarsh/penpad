@@ -26,6 +26,9 @@ This document defines the architecture, invariants, build/test commands, and Git
 # Build & ad-hoc sign PenPad.app
 ./build.sh
 
+# Build, verify, install to /Applications/PenPad.app, and launch
+./install.sh
+
 # Run Swift unit tests
 swiftc -swift-version 5 \
   Sources/PenPadMac/Localization.swift \

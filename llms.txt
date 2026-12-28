@@ -31,6 +31,7 @@
 
 ## Documentation & Files
 
+- [SPEC.md](SPEC.md): Technical specification & planned v2.0 Persian/English handwriting-to-text (Scribble into Mac text fields)
 - [README.md](README.md): English documentation, architecture diagram, quick start, protocol, and tests
 - [README.fa.md](README.fa.md): Complete Persian documentation (RTL)
 - [AGENTS.md](AGENTS.md): Engineering guide, invariants, and workflow rules for AI coding agents
@@ -38,7 +39,9 @@
 - [CONTRIBUTING.md](CONTRIBUTING.md): Branching and commit conventions
 - [DONATE.md](DONATE.md): Sponsorship and donation details
 - [build.sh](build.sh): Zero-dependency macOS `.app` build & ad-hoc sign script
+- [install.sh](install.sh): Build, sign-verify, install to `/Applications/PenPad.app`, and launch
 - [Sources/PenPadMac/](Sources/PenPadMac/): Swift 5 macOS host (`AppDelegate.swift`, `Server.swift`, `InputInjector.swift`, `Localization.swift`, `RegionOverlay.swift`, `NetworkUtils.swift`, `main.swift`)
 - [Web/index.html](Web/index.html): Self-contained offline iPadOS Safari PWA client
 - [Tests/CoordinateTests.swift](Tests/CoordinateTests.swift): Standalone Swift unit tests
-- [.github/workflows/ci.yml](.github/workflows/ci.yml): GitHub Actions CI (macOS build, unit tests, JS syntax check)
+- [.github/workflows/ci.yml](.github/workflows/ci.yml): GitHub Actions CI (macOS build, unit tests, JS check, downloadable artifact)
+- [.github/workflows/release.yml](.github/workflows/release.yml): Automated GitHub Release CD (`PenPad-<tag>-macOS.zip` + `SHA256SUMS.txt`)

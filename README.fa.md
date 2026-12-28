@@ -41,17 +41,16 @@
 
 ## شروع سریع
 
-### ۱. بیلد و اجرا روی مک (macOS 13+)
+### ۱. بیلد و نصب روی مک (macOS 13+)
 
 ```bash
 git clone https://github.com/sara-sarsh/penpad.git
 cd penpad
-chmod +x build.sh
-./build.sh
-open PenPad.app
+chmod +x install.sh
+./install.sh
 ```
 
-*(فقط نیازمند Xcode Command Line Tools / `swiftc` است و هیچ وابستگی خارجی ندارد.)*
+*(اپ را در `/Applications/PenPad.app` نصب، امضا را بررسی و اجرا می‌کند. برای بیلد بدون نصب از `./build.sh` استفاده کنید.)*
 
 ### ۲. دادن مجوز Accessibility (یک بار)
 
@@ -95,11 +94,13 @@ open PenPad.app
 
 ---
 
-## برای ایجنت‌های هوش مصنوعی و توسعه‌دهندگان
+## نقشه راه، CI/CD و ایجنت‌های هوش مصنوعی
 
+- [`SPEC.md`](SPEC.md) — مشخصات فنی پروژه و **نقشه راه نسخه ۲.۰** (تشخیص دست‌خط فارسی و انگلیسی و تایپ مستقیم با قلم روی فیلدهای متنی مک)
 - [`llms.txt`](llms.txt) — نمایه ساختاریافته برای کشف توسط ایجنت‌ها و LLMها
 - [`AGENTS.md`](AGENTS.md) — راهنمای مهندسی، قوانین بیلد و چرخه گیت
 - [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`CHANGELOG.md`](CHANGELOG.md)
+- **CI/CD:** [`.github/workflows/ci.yml`](.github/workflows/ci.yml) و [`.github/workflows/release.yml`](.github/workflows/release.yml) (ساخت و انتشار خودکار آرشیو macOS با SHA256 روی تگ‌های `v*`)
 
 ---
 
