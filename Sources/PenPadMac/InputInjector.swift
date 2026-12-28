@@ -162,8 +162,23 @@ final class InputInjector {
     private let maxSamples = 500
     private var _samples: [TelemetrySample] = []
     private var _iPadMeta = IPadMeta()
+    private var _telemetryActiveUntil: TimeInterval = 0
+    private var _lastActivityNotifyTime: TimeInterval = 0
 
     var onTelemetryUpdate: ((Int, String) -> Void)?
+    var onInputActivity: (() -> Void)?
+
+    var isDetailedTelemetryActive: Bool {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        return ProcessInfo.processInfo.systemUptime < _telemetryActiveUntil
+    }
+
+    func enableDetailedTelemetry(for seconds: TimeInterval = 120.0) {
+        stateLock.lock()
+        _telemetryActiveUntil = ProcessInfo.processInfo.systemUptime + max(0.0, seconds)
+        stateLock.unlock()
+    }
 
     var receivedEventCount: Int {
         stateLock.lock()
@@ -248,26 +263,38 @@ final class InputInjector {
         return AXIsProcessTrusted() && CGPreflightPostEventAccess()
     }
 
-    private func recordTelemetry(_ summary: String) {
+    private func recordTelemetry(_ summary: String, isRealInput: Bool = true) {
         let now = ProcessInfo.processInfo.systemUptime
         var shouldNotify = false
+        var shouldNotifyActivity = false
         var count = 0
         var callback: ((Int, String) -> Void)?
+        var activityCallback: (() -> Void)?
 
         stateLock.lock()
         _receivedEventCount += 1
         _lastEventSummary = summary
         count = _receivedEventCount
-        if (now - _lastTelemetryDispatchTime) >= 0.1 || _receivedEventCount == 1 {
+        if (now - _lastTelemetryDispatchTime) >= 0.25 || _receivedEventCount == 1 {
             _lastTelemetryDispatchTime = now
             shouldNotify = true
             callback = onTelemetryUpdate
+        }
+        if isRealInput && (now - _lastActivityNotifyTime) >= 1.0 {
+            _lastActivityNotifyTime = now
+            shouldNotifyActivity = true
+            activityCallback = onInputActivity
         }
         stateLock.unlock()
 
         if shouldNotify, let cb = callback {
             DispatchQueue.main.async {
                 cb(count, summary)
+            }
+        }
+        if shouldNotifyActivity, let actCb = activityCallback {
+            DispatchQueue.main.async {
+                actCb()
             }
         }
     }
@@ -281,9 +308,17 @@ final class InputInjector {
         ny: Double?,
         target: CGPoint
     ) {
-        let actual = CGEvent(source: nil)?.location ?? target
+        let nowUptime = ProcessInfo.processInfo.systemUptime
+        stateLock.lock()
+        let detailed = nowUptime < _telemetryActiveUntil
+        stateLock.unlock()
+
+        // Battery optimization: avoid 120 Hz CGEvent cursor IPC reads unless /telemetry
+        // was recently queried or this is a discrete pen-down / pen-up event.
+        let sampleActual = detailed || op == "d" || op == "u" || op == "rd" || op == "ru"
+        let actual = sampleActual ? (CGEvent(source: nil)?.location ?? target) : target
         let err = hypot(Double(actual.x - target.x), Double(actual.y - target.y))
-        let nowMs = ProcessInfo.processInfo.systemUptime * 1000.0
+        let nowMs = nowUptime * 1000.0
         let sample = TelemetrySample(
             op: op,
             tMacMs: nowMs,
@@ -330,6 +365,7 @@ final class InputInjector {
     }
 
     func telemetryJSON(sampleLimit: Int = 80) -> String {
+        enableDetailedTelemetry(for: 120.0)
         let limit = min(max(sampleLimit, 0), maxSamples)
 
         stateLock.lock()
@@ -515,7 +551,7 @@ final class InputInjector {
             stateLock.lock()
             _iPadMeta = IPadMeta(padW: padW, padH: padH, dpr: dpr, pointerType: pointerType)
             stateLock.unlock()
-            recordTelemetry("meta")
+            recordTelemetry("meta", isRealInput: false)
         case let .scroll(dx, dy):
             recordTelemetry("scroll")
             handleScroll(dx: dx, dy: dy)
@@ -523,7 +559,7 @@ final class InputInjector {
             recordTelemetry("rightClick")
             handleRightClick()
         case .ping:
-            recordTelemetry("ping")
+            recordTelemetry("ping", isRealInput: false)
         case let .shortcut(name):
             recordTelemetry("cmd:\(name)")
             handleShortcut(name)

@@ -577,6 +577,15 @@
       </div>
 
       <div class="setting-block">
+        <div class="setting-title"><span id="lblBatterySaver">Battery Mode</span></div>
+        <div class="seg" data-setting="batterySaver">
+          <button data-value="off" data-i18n="batOff">Smooth (120Hz)</button>
+          <button data-value="on" data-i18n="batOn">Battery Saver (60Hz)</button>
+        </div>
+        <div id="noteBatterySaver" class="setting-note"></div>
+      </div>
+
+      <div class="setting-block">
         <div class="setting-title"><span id="lblTheme">Canvas Style</span></div>
         <div class="seg" data-setting="theme">
           <button data-value="ruled-dark" data-i18n="themeRuled">Ruled</button>
@@ -652,6 +661,10 @@
         ghostStay: 'Stay',
         ghostFade: 'Fade 5s',
         ghostOff: 'Off',
+        lblBatterySaver: 'Battery Mode',
+        batOff: 'Smooth (120Hz)',
+        batOn: 'Battery Saver (60Hz)',
+        noteBatterySaver: '60Hz mode caps canvas DPR to 1× and halves wireless packets to extend iPad battery life.',
         lblTheme: 'Canvas Style',
         themeRuled: 'Ruled',
         themeGrid: 'Dots',
@@ -721,6 +734,10 @@
         ghostStay: 'بماند',
         ghostFade: 'محو ۵ ثانیه',
         ghostOff: 'خاموش',
+        lblBatterySaver: 'مصرف باتری',
+        batOff: 'حداکثر روان (120Hz)',
+        batOn: 'ذخیره باتری (60Hz)',
+        noteBatterySaver: 'در حالت ذخیره باتری، نرخ ارسال روی ۶۰ هرتز و مقیاس رندر روی ۱× تنظیم می‌شود تا مصرف باتری آیپد بسیار کمتر شود.',
         lblTheme: 'طرح صفحه نوشتن',
         themeRuled: 'خط‌دار',
         themeGrid: 'شطرنجی',
@@ -770,6 +787,7 @@
       offsetY: 0,              // -20 .. +20 Mac px
       smoothing: 'mild',       // 'off' | 'mild' | 'strong'
       ghostInk: 'stay',        // 'stay' | 'fade' | 'off'
+      batterySaver: 'off',     // 'off' (120Hz) | 'on' (60Hz + 1x DPR)
       theme: 'ruled-dark',     // 'ruled-dark' | 'grid-dark' | 'paper-light' | 'black'
       sidebarSide: 'right'     // 'right' | 'left'
     };
@@ -989,6 +1007,10 @@
     let lastSentAbsFiltered = null;
     const sampleTimes = [];
     let currentHz = 0;
+    let lastDebugUpdateMs = 0;
+    let lastMoveSendMs = 0;
+    let lastUserActivityMs = performance.now();
+    let idleWakeLockTimer = null;
 
     // Multi-touch gestures
     const activeTouches = new Map();
@@ -1035,11 +1057,15 @@
       send(`meta|${padW}|${padH}|${dpr.toFixed(2)}|${lastPointerTypeSeen}`);
     }
 
-    function updateDebugStatus() {
+    function updateDebugStatus(force = false) {
+      const now = performance.now();
+      if (!force && (now - lastDebugUpdateMs) < 250) return;
+      lastDebugUpdateMs = now;
       const ok = ws && ws.readyState === WebSocket.OPEN;
       if (ok) {
         const modeTag = persistentMode === 'pointer' ? (tapDragEngaged || auxHeld ? 'SELECT' : 'CURSOR') : (auxHeld ? 'HOVER' : 'WRITE');
-        debugStatus.textContent = `${modeTag} • ${lastPointerTypeSeen} • ${currentHz}Hz • pad:${padW}×${padH} • iPad(${lastIpadPx.x},${lastIpadPx.y}) • tx:${sentEventCount}`;
+        const hzTag = settings.batterySaver === 'on' ? `${currentHz}Hz·ECO` : `${currentHz}Hz`;
+        debugStatus.textContent = `${modeTag} • ${lastPointerTypeSeen} • ${hzTag} • pad:${padW}×${padH} • iPad(${lastIpadPx.x},${lastIpadPx.y}) • tx:${sentEventCount}`;
         debugStatus.style.color = (tapDragEngaged || (persistentMode === 'pointer' && auxHeld)) ? '#6ee7b7' : '#86efac';
       } else {
         debugStatus.textContent = `${t('statusOfflinePrefix')} ${lastWsUrl || ('ws://' + location.hostname + ':' + wsPort)}`;
@@ -1052,16 +1078,14 @@
         ws.send(msg);
         const count = msg.indexOf('\n') === -1 ? 1 : msg.split('\n').length;
         sentEventCount += count;
-        if (sentEventCount <= 5 || sentEventCount % 8 === 0) {
-          updateDebugStatus();
-        }
+        updateDebugStatus(false);
       }
     }
 
     function setConnected(ok) {
       connDot.classList.toggle('connected', ok);
       connLabel.textContent = ok ? t('online') : t('offline');
-      updateDebugStatus();
+      updateDebugStatus(true);
     }
 
     async function discoverAndConnect() {
@@ -1145,7 +1169,7 @@
 
       padW = Math.floor(padW);
       padH = Math.floor(padH);
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      dpr = settings.batterySaver === 'on' ? 1 : Math.min(window.devicePixelRatio || 1, 2);
 
       padFrame.style.width = padW + 'px';
       padFrame.style.height = padH + 'px';
@@ -1257,9 +1281,49 @@
       ctx.restore();
     }
 
+    // O(1) incremental segment draw during active strokes (zero-allocation, major iPad GPU/battery savings)
+    function drawLatestSegment(pts, count, alpha = 0.72) {
+      if (!pts || count <= 0 || settings.ghostInk === 'off') return;
+      inkCtx.save();
+      inkCtx.globalAlpha = alpha;
+      inkCtx.strokeStyle = strokeColor();
+      inkCtx.fillStyle = strokeColor();
+      inkCtx.lineWidth = 2.2;
+      inkCtx.lineCap = 'round';
+      inkCtx.lineJoin = 'round';
+
+      if (count === 1) {
+        inkCtx.beginPath();
+        inkCtx.arc(pts[0].nx * padW, pts[0].ny * padH, 1.3, 0, Math.PI * 2);
+        inkCtx.fill();
+      } else if (count === 2) {
+        inkCtx.beginPath();
+        inkCtx.moveTo(pts[0].nx * padW, pts[0].ny * padH);
+        inkCtx.lineTo(pts[1].nx * padW, pts[1].ny * padH);
+        inkCtx.stroke();
+      } else {
+        const i = count - 2;
+        const p0 = pts[i - 1];
+        const p1 = pts[i];
+        const p2 = pts[i + 1];
+        const m0x = (p0.nx + p1.nx) * 0.5 * padW;
+        const m0y = (p0.ny + p1.ny) * 0.5 * padH;
+        const m1x = (p1.nx + p2.nx) * 0.5 * padW;
+        const m1y = (p1.ny + p2.ny) * 0.5 * padH;
+        inkCtx.beginPath();
+        inkCtx.moveTo(m0x, m0y);
+        inkCtx.quadraticCurveTo(p1.nx * padW, p1.ny * padH, m1x, m1y);
+        inkCtx.stroke();
+      }
+      inkCtx.restore();
+    }
+
     function redrawInk() {
       inkCtx.clearRect(0, 0, padW, padH);
-      if (settings.ghostInk === 'off') return;
+      if (settings.ghostInk === 'off') {
+        if (fadeRaf) { cancelAnimationFrame(fadeRaf); fadeRaf = null; }
+        return;
+      }
       const now = performance.now();
       const FADE_MS = 5000;
       let needsMoreFrames = false;
@@ -1284,6 +1348,9 @@
           fadeRaf = null;
           redrawInk();
         });
+      } else if (!needsMoreFrames && fadeRaf) {
+        cancelAnimationFrame(fadeRaf);
+        fadeRaf = null;
       }
     }
 
@@ -1403,6 +1470,7 @@
       if (settingsOverlay.classList.contains('open')) return;
 
       const ptType = e.pointerType || 'touch';
+      touchUserActivity();
       const prevType = lastPointerTypeSeen;
       lastPointerTypeSeen = ptType;
       if (ptType !== prevType) sendMeta();
@@ -1509,8 +1577,12 @@
           if (settings.ghostInk !== 'off') {
             currentStroke = { points: [{ nx: smoothed.nx, ny: smoothed.ny }], endedAt: null };
             strokes.push(currentStroke);
-            if (strokes.length > 260) strokes.shift();
-            redrawInk();
+            if (strokes.length > 260) {
+              strokes.shift();
+              redrawInk();
+            } else {
+              drawLatestSegment(currentStroke.points, currentStroke.points.length, 0.72);
+            }
           }
         } else {
           drawCursorReticle(smoothed.nx, smoothed.ny, true);
@@ -1527,8 +1599,12 @@
           if (settings.ghostInk !== 'off') {
             currentStroke = { points: [{ nx: smoothed.nx, ny: smoothed.ny }], endedAt: null };
             strokes.push(currentStroke);
-            if (strokes.length > 260) strokes.shift();
-            redrawInk();
+            if (strokes.length > 260) {
+              strokes.shift();
+              redrawInk();
+            } else {
+              drawLatestSegment(currentStroke.points, currentStroke.points.length, 0.72);
+            }
           }
         }
       }
@@ -1596,11 +1672,16 @@
         return;
       }
 
+      const nowPerf = performance.now();
+      if (settings.batterySaver === 'on' && (nowPerf - lastMoveSendMs) < 15.0) {
+        return;
+      }
+      lastMoveSendMs = nowPerf;
       const events = (typeof e.getCoalescedEvents === 'function') ? e.getCoalescedEvents() : [e];
       const list = (events && events.length > 0) ? events : [e];
       const batch = [];
       let lastPt = null;
-      const nowPerf = performance.now();
+      const prevStrokeLen = currentStroke ? currentStroke.points.length : 0;
 
       for (const ce of list) {
         const raw = toNormalized(ce.clientX, ce.clientY);
@@ -1657,8 +1738,10 @@
       if (batch.length > 0) send(batch.join('\n'));
       if (lastPt) {
         drawCursorReticle(lastPt.nx, lastPt.ny, activePointerIsHover);
-        if (currentStroke && settings.ghostInk !== 'off') {
-          redrawInk();
+        if (currentStroke && settings.ghostInk !== 'off' && currentStroke.points.length > prevStrokeLen) {
+          for (let i = prevStrokeLen + 1; i <= currentStroke.points.length; i++) {
+            drawLatestSegment(currentStroke.points, i, 0.72);
+          }
         }
       }
     }, { passive: false });
@@ -1917,6 +2000,8 @@
       document.getElementById('lblOffset').textContent = t('lblOffset');
       document.getElementById('lblSmoothing').textContent = t('lblSmoothing');
       document.getElementById('lblGhostInk').textContent = t('lblGhostInk');
+      document.getElementById('lblBatterySaver').textContent = t('lblBatterySaver');
+      document.getElementById('noteBatterySaver').textContent = t('noteBatterySaver');
       document.getElementById('lblTheme').textContent = t('lblTheme');
       document.getElementById('lblSidebar').textContent = t('lblSidebar');
       btnFullscreen.textContent = t('fullscreen');
@@ -2036,20 +2121,44 @@
     });
 
     // -----------------------------
-    // Wake Lock & Lifecycle
+    // Smart Idle Wake Lock & Lifecycle
     // -----------------------------
     let wakeLock = null;
+    function scheduleWakeLockIdleRelease() {
+      clearTimeout(idleWakeLockTimer);
+      const timeoutMs = settings.batterySaver === 'on' ? 90000 : 180000;
+      idleWakeLockTimer = setTimeout(() => {
+        if (wakeLock && (performance.now() - lastUserActivityMs) >= timeoutMs - 500) {
+          try { wakeLock.release(); } catch {}
+          wakeLock = null;
+        }
+      }, timeoutMs);
+    }
+
+    function touchUserActivity() {
+      lastUserActivityMs = performance.now();
+      if (!wakeLock && document.visibilityState === 'visible') {
+        requestWakeLock();
+      }
+      scheduleWakeLockIdleRelease();
+    }
+
     async function requestWakeLock() {
       try {
-        if ('wakeLock' in navigator) {
+        if ('wakeLock' in navigator && !wakeLock) {
           wakeLock = await navigator.wakeLock.request('screen');
+          wakeLock.addEventListener('release', () => { wakeLock = null; });
         }
       } catch {}
+      scheduleWakeLockIdleRelease();
     }
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') {
-        requestWakeLock();
+        touchUserActivity();
         if (!ws || ws.readyState === WebSocket.CLOSED) connectWS();
+      } else if (wakeLock) {
+        try { wakeLock.release(); } catch {}
+        wakeLock = null;
       }
     });
 
