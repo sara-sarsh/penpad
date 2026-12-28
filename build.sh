@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "$0")" && pwd)"
+APP_DIR="${ROOT_DIR}/PenPad.app"
+CONTENTS_DIR="${APP_DIR}/Contents"
+MACOS_DIR="${CONTENTS_DIR}/MacOS"
+RESOURCES_DIR="${CONTENTS_DIR}/Resources"
+WEB_DEST="${RESOURCES_DIR}/Web"
+
+echo "Building PenPad.app..."
+rm -rf "${APP_DIR}"
+mkdir -p "${MACOS_DIR}" "${WEB_DEST}"
+
+swiftc \
+  -swift-version 5 \
+  -O \
+  -o "${MACOS_DIR}/PenPad" \
+  "${ROOT_DIR}"/Sources/PenPadMac/*.swift \
+  -framework AppKit \
+  -framework CoreGraphics \
+  -framework Network \
+  -framework CoreImage \
+  -framework ApplicationServices
+
+cat > "${CONTENTS_DIR}/Info.plist" << 'EOF'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleDevelopmentRegion</key>
+  <string>en</string>
+  <key>CFBundleExecutable</key>
+  <string>PenPad</string>
+  <key>CFBundleIdentifier</key>
+  <string>com.sara.penpad</string>
+  <key>CFBundleInfoDictionaryVersion</key>
+  <string>6.0</string>
+  <key>CFBundleName</key>
+  <string>PenPad</string>
+  <key>CFBundleDisplayName</key>
+  <string>PenPad</string>
+  <key>CFBundlePackageType</key>
+  <string>APPL</string>
+  <key>CFBundleShortVersionString</key>
+  <string>1.0.0</string>
+  <key>CFBundleVersion</key>
+  <string>1</string>
+  <key>LSMinimumSystemVersion</key>
+  <string>13.0</string>
+  <key>NSHighResolutionCapable</key>
+  <true/>
+  <key>NSLocalNetworkUsageDescription</key>
+  <string>PenPad uses your local Wi-Fi network to connect your iPad stylus to this Mac with low latency.</string>
+</dict>
+</plist>
+EOF
+
+cp -R "${ROOT_DIR}/Web/"* "${WEB_DEST}/"
+
+codesign --force --deep --sign - "${APP_DIR}"
+echo "Built and signed ${APP_DIR}"

@@ -1,0 +1,1789 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="PenPad" />
+  <meta name="theme-color" content="#0f1117" />
+  <link rel="manifest" href="/manifest.json" />
+  <title>PenPad — قلم نوری</title>
+  <style>
+    :root {
+      --bg-outer: #0b0d12;
+      --sidebar-bg: rgba(18, 21, 30, 0.94);
+      --sidebar-border: rgba(255, 255, 255, 0.08);
+      --btn-bg: rgba(255, 255, 255, 0.07);
+      --btn-active: #0ea5e9;
+      --btn-hover-hold: #f59e0b;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --danger: #ef4444;
+      --ok: #22c55e;
+      --sidebar-w: 72px;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg-outer);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Vazirmatn", system-ui, sans-serif;
+      touch-action: none;
+      overscroll-behavior: none;
+    }
+
+    #app {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: row;
+      padding-top: env(safe-area-inset-top);
+      padding-bottom: env(safe-area-inset-bottom);
+      padding-left: env(safe-area-inset-left);
+      padding-right: env(safe-area-inset-right);
+    }
+
+    #app.sidebar-left {
+      flex-direction: row-reverse;
+    }
+
+    /* Sidebar */
+    #sidebar {
+      width: var(--sidebar-w);
+      min-width: var(--sidebar-w);
+      background: var(--sidebar-bg);
+      border-inline-start: 1px solid var(--sidebar-border);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 6px;
+      gap: 6px;
+      z-index: 20;
+      touch-action: none;
+    }
+
+    .side-group {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+    }
+
+    .conn-pill {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      padding: 4px 0;
+    }
+
+    .conn-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--danger);
+      box-shadow: 0 0 8px rgba(239, 68, 68, 0.7);
+      transition: background 0.2s, box-shadow 0.2s;
+    }
+
+    .conn-dot.connected {
+      background: var(--ok);
+      box-shadow: 0 0 10px rgba(34, 197, 94, 0.8);
+    }
+
+    .conn-label {
+      font-size: 9px;
+      color: var(--muted);
+      letter-spacing: 0.2px;
+    }
+
+    .tool-btn {
+      width: 56px;
+      height: 46px;
+      border-radius: 13px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: var(--btn-bg);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      font-size: 18px;
+      line-height: 1;
+      cursor: pointer;
+      touch-action: none;
+      transition: transform 0.08s, background 0.12s, border-color 0.12s;
+    }
+
+    .tool-btn span.lbl {
+      font-size: 9px;
+      font-weight: 600;
+      color: rgba(241, 245, 249, 0.85);
+    }
+
+    .tool-btn:active {
+      transform: scale(0.94);
+    }
+
+    .tool-btn.active {
+      background: rgba(14, 165, 233, 0.28);
+      border-color: var(--accent);
+      color: #e0f2fe;
+    }
+
+    #btnHover {
+      height: 78px;
+      background: rgba(245, 158, 11, 0.14);
+      border: 1.5px solid rgba(245, 158, 11, 0.45);
+    }
+
+    #btnHover.holding {
+      background: rgba(245, 158, 11, 0.42);
+      border-color: #fbbf24;
+      box-shadow: 0 0 18px rgba(245, 158, 11, 0.45);
+      transform: scale(0.96);
+    }
+
+    #btnMode.pointer-mode {
+      background: rgba(168, 85, 247, 0.28);
+      border-color: #c084fc;
+    }
+
+    #btnShift.active {
+      background: rgba(34, 197, 94, 0.25);
+      border-color: #4ade80;
+    }
+
+    /* Stage / Writing Area */
+    #stage {
+      position: relative;
+      flex: 1;
+      min-width: 0;
+      min-height: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at center, #131722 0%, #0b0d12 100%);
+      overflow: hidden;
+      touch-action: none;
+    }
+
+    #padFrame {
+      position: relative;
+      border-radius: 14px;
+      overflow: hidden;
+      box-shadow: 0 16px 48px rgba(0, 0, 0, 0.55), 0 0 0 1.5px rgba(56, 189, 248, 0.35);
+      touch-action: none;
+    }
+
+    #padFrame.hover-active {
+      box-shadow: 0 16px 48px rgba(0, 0, 0, 0.55), 0 0 0 2px rgba(251, 191, 36, 0.85);
+    }
+
+    canvas.layer {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: none;
+    }
+
+    #bgCanvas { z-index: 1; }
+    #inkCanvas { z-index: 2; }
+    #cursorCanvas { z-index: 3; }
+
+    /* Mode badge inside stage */
+    #modeHud {
+      position: absolute;
+      top: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: #e2e8f0;
+      font-size: 11px;
+      font-weight: 600;
+      pointer-events: none;
+      z-index: 10;
+      opacity: 0;
+      transition: opacity 0.2s;
+      white-space: nowrap;
+    }
+
+    #modeHud.show {
+      opacity: 1;
+    }
+
+    #debugStatus {
+      position: absolute;
+      bottom: 8px;
+      left: 10px;
+      padding: 4px 10px;
+      border-radius: 8px;
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      color: #94a3b8;
+      font-size: 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      pointer-events: none;
+      z-index: 10;
+      direction: ltr;
+      white-space: nowrap;
+    }
+
+    /* Settings Drawer */
+    #settingsOverlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.45);
+      z-index: 40;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    #settingsOverlay.open {
+      display: flex;
+    }
+
+    #settingsPanel {
+      width: min(410px, 94vw);
+      max-height: 90vh;
+      overflow-y: auto;
+      background: rgba(20, 24, 34, 0.98);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 18px;
+      padding: 18px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+    }
+
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+
+    .panel-header h2 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+    }
+
+    .close-btn {
+      background: rgba(255, 255, 255, 0.08);
+      border: none;
+      color: var(--text);
+      width: 32px;
+      height: 32px;
+      border-radius: 10px;
+      font-size: 16px;
+      cursor: pointer;
+    }
+
+    .setting-block {
+      margin-bottom: 14px;
+    }
+
+    .setting-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: #cbd5e1;
+      margin-bottom: 7px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .setting-note {
+      font-size: 10.5px;
+      color: var(--muted);
+      margin-top: 5px;
+      line-height: 1.5;
+    }
+
+    .seg {
+      display: grid;
+      grid-auto-flow: column;
+      grid-auto-columns: 1fr;
+      gap: 5px;
+      background: rgba(255, 255, 255, 0.05);
+      padding: 4px;
+      border-radius: 11px;
+    }
+
+    .seg button {
+      border: none;
+      background: transparent;
+      color: #cbd5e1;
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 8px 6px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s;
+    }
+
+    .seg button.selected {
+      background: #0ea5e9;
+      color: white;
+    }
+
+    .action-row {
+      display: flex;
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    .action-btn {
+      flex: 1;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.08);
+      color: white;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 10px;
+      border-radius: 10px;
+      cursor: pointer;
+    }
+
+    .hint-box {
+      font-size: 11px;
+      color: #94a3b8;
+      background: rgba(255, 255, 255, 0.04);
+      border-radius: 10px;
+      padding: 10px 12px;
+      line-height: 1.7;
+    }
+
+    .slider-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      direction: ltr;
+    }
+
+    .slider-row input[type="range"] {
+      flex: 1;
+      accent-color: #0ea5e9;
+      height: 24px;
+    }
+
+    .slider-val {
+      min-width: 48px;
+      text-align: right;
+      font-size: 11.5px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: #38bdf8;
+    }
+
+    .hidden-block {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <aside id="sidebar">
+      <div class="side-group">
+        <div class="conn-pill">
+          <div id="connDot" class="conn-dot"></div>
+          <span id="connLabel" class="conn-label">قطع</span>
+        </div>
+
+        <button id="btnHover" class="tool-btn" type="button" title="نگه‌دار تا بدون نوشتن مکان‌نما حرکت کند">
+          <span>✋</span>
+          <span class="lbl">Hover</span>
+        </button>
+
+        <button id="btnMode" class="tool-btn" type="button" title="تغییر بین نوشتن و اشاره‌گر">
+          <span id="modeIcon">✏️</span>
+          <span id="modeLbl" class="lbl">نوشتن</span>
+        </button>
+      </div>
+
+      <div class="side-group">
+        <button id="btnUndo" class="tool-btn" type="button">
+          <span>↩️</span>
+          <span class="lbl">Undo</span>
+        </button>
+        <button id="btnRedo" class="tool-btn" type="button">
+          <span>↪️</span>
+          <span class="lbl">Redo</span>
+        </button>
+        <button id="btnShift" class="tool-btn" type="button">
+          <span>⇧</span>
+          <span class="lbl">Shift</span>
+        </button>
+        <button id="btnRightClick" class="tool-btn" type="button">
+          <span>🖱️</span>
+          <span class="lbl">راست</span>
+        </button>
+        <button id="btnClear" class="tool-btn" type="button">
+          <span>🧹</span>
+          <span class="lbl">پاک</span>
+        </button>
+        <button id="btnSettings" class="tool-btn" type="button">
+          <span>⚙️</span>
+          <span class="lbl">تنظیم</span>
+        </button>
+      </div>
+    </aside>
+
+    <main id="stage">
+      <div id="modeHud"></div>
+      <div id="debugStatus">قطع — در انتظار اتصال...</div>
+      <div id="padFrame">
+        <canvas id="bgCanvas" class="layer"></canvas>
+        <canvas id="inkCanvas" class="layer"></canvas>
+        <canvas id="cursorCanvas" class="layer"></canvas>
+      </div>
+    </main>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="settingsOverlay">
+    <div id="settingsPanel">
+      <div class="panel-header">
+        <h2>تنظیمات PenPad</h2>
+        <button id="btnCloseSettings" class="close-btn" type="button">✕</button>
+      </div>
+
+      <div class="setting-block">
+        <div class="setting-title"><span>تشخیص قلم و لمس کف دست</span><span id="penStatusText" style="font-size:10px;color:#38bdf8;"></span></div>
+        <div class="seg" data-setting="inputMode">
+          <button data-value="auto">خودکار</button>
+          <button data-value="pen">فقط قلم</button>
+          <button data-value="all">قلم + لمس</button>
+        </div>
+        <div class="setting-note">
+          در حالت خودکار، اگر قلم شما پروتکل قلم (pen) ارسال کند، ضد لمس کف دست خودکار فعال می‌شود؛ وگرنه با لمس تکی هم فوراً می‌نویسد.
+        </div>
+      </div>
+
+      <div class="setting-block">
+        <div class="setting-title"><span>حالت نگاشت (مطلق / نسبی)</span></div>
+        <div class="seg" data-setting="mappingMode">
+          <button data-value="absolute">مطلق (قلم نوری)</button>
+          <button data-value="relative">نسبی (سرعت دلخواه)</button>
+        </div>
+        <div class="setting-note">
+          مطلق: هر نقطه آیپد دقیقاً به همان نقطه کادر مک می‌رود. نسبی: مثل ترک‌پد با سرعت قابل تنظیم حرکت می‌کند.
+        </div>
+      </div>
+
+      <div id="relativeSpeedBlock" class="setting-block">
+        <div class="setting-title"><span>سرعت حرکت نسبی</span><span id="relativeSpeedVal" class="slider-val">0.80×</span></div>
+        <div class="slider-row">
+          <span style="font-size:10px;color:#94a3b8;">0.4×</span>
+          <input id="relativeSpeedSlider" type="range" min="0.4" max="2.5" step="0.05" value="0.8" />
+          <span style="font-size:10px;color:#94a3b8;">2.5×</span>
+        </div>
+        <div class="setting-title" style="margin-top:8px;"><span>شتاب حرکت (Acceleration)</span></div>
+        <div class="seg" data-setting="relativeAccel">
+          <button data-value="off">خطی (دقیق)</button>
+          <button data-value="smart">هوشمند</button>
+        </div>
+      </div>
+
+      <div id="areaScaleBlock" class="setting-block">
+        <div class="setting-title"><span>اندازه ناحیه نوشتن روی مک</span><span id="speedRatioVal" class="slider-val">1.74×</span></div>
+        <div class="seg" data-setting="areaScale">
+          <button data-value="100">۱۰۰٪</button>
+          <button data-value="75">۷۵٪</button>
+          <button data-value="60">۶۰٪ (۱:۱)</button>
+          <button data-value="50">۵۰٪</button>
+        </div>
+        <div class="setting-note">
+          در حالت مطلق، انتخاب ۶۰٪ (۱:۱) نسبت حرکت دست روی آیپد و صفحه مک را نزدیک ۱ به ۱ می‌کند تا دستخط کاملاً طبیعی شود.
+        </div>
+      </div>
+
+      <div id="offsetBlock" class="setting-block">
+        <div class="setting-title"><span>آفست دقیق (X / Y به پیکسل مک)</span><span id="offsetVal" class="slider-val">0, 0</span></div>
+        <div class="slider-row" style="margin-bottom:4px;">
+          <span style="font-size:10px;color:#94a3b8;min-width:14px;">X</span>
+          <input id="offsetXSlider" type="range" min="-20" max="20" step="1" value="0" />
+          <span id="offsetXVal" class="slider-val" style="min-width:36px;">0px</span>
+        </div>
+        <div class="slider-row">
+          <span style="font-size:10px;color:#94a3b8;min-width:14px;">Y</span>
+          <input id="offsetYSlider" type="range" min="-20" max="20" step="1" value="0" />
+          <span id="offsetYVal" class="slider-val" style="min-width:36px;">0px</span>
+        </div>
+      </div>
+
+      <div class="setting-block">
+        <div class="setting-title"><span>نرم‌سازی لرزش خط (One-Euro)</span></div>
+        <div class="seg" data-setting="smoothing">
+          <button data-value="off">خاموش</button>
+          <button data-value="mild">ملایم</button>
+          <button data-value="strong">قوی</button>
+        </div>
+      </div>
+
+      <div class="setting-block">
+        <div class="setting-title"><span>رد قلم روی آیپد (Ghost Ink)</span></div>
+        <div class="seg" data-setting="ghostInk">
+          <button data-value="stay">بماند</button>
+          <button data-value="fade">محو ۵ ثانیه</button>
+          <button data-value="off">خاموش</button>
+        </div>
+      </div>
+
+      <div class="setting-block">
+        <div class="setting-title"><span>طرح صفحه نوشتن</span></div>
+        <div class="seg" data-setting="theme">
+          <button data-value="ruled-dark">خط‌دار</button>
+          <button data-value="grid-dark">شطرنجی</button>
+          <button data-value="paper-light">کاغذ</button>
+          <button data-value="black">سیاه</button>
+        </div>
+      </div>
+
+      <div class="setting-block">
+        <div class="setting-title"><span>محل نوار ابزار</span></div>
+        <div class="seg" data-setting="sidebarSide">
+          <button data-value="right">راست</button>
+          <button data-value="left">چپ (چپ‌دست)</button>
+        </div>
+      </div>
+
+      <div class="action-row">
+        <button id="btnFullscreen" class="action-btn" type="button">تمام‌صفحه (Fullscreen)</button>
+        <button id="btnClearFromSettings" class="action-btn" type="button">پاک‌کردن رد قلم</button>
+      </div>
+      <div class="action-row">
+        <button id="btnResetCalibration" class="action-btn" type="button">بازنشانی کالیبراسیون</button>
+      </div>
+
+      <div class="hint-box" style="margin-top: 12px;">
+        <strong>میانبرها:</strong><br/>
+        • دکمه <strong>✋ Hover</strong> را با دست مخالف نگه دارید تا بدون کشیدن خط، نشانگر را روی مک جابه‌جا کنید.<br/>
+        • در حالت <strong>فقط قلم</strong>: ضربه دو انگشتی = Undo، سه انگشتی = Redo، کشیدن دو انگشتی = اسکرول مک.<br/>
+        • برای تجربه تمام‌صفحه دائمی: دکمه Share در Safari را بزنید و <strong>Add to Home Screen</strong> را انتخاب کنید.
+      </div>
+    </div>
+  </div>
+
+  <script>
+  (() => {
+    'use strict';
+
+    // -----------------------------
+    // Settings & Persistence
+    // -----------------------------
+    const DEFAULT_SETTINGS = {
+      inputMode: 'auto',      // 'auto' | 'pen' | 'all'
+      mappingMode: 'absolute', // 'absolute' | 'relative'
+      relativeSpeed: 0.8,     // 0.4 .. 2.5 (calibrated: 0.8 * 1.745 ≈ 1.4x)
+      relativeAccel: 'off',   // 'off' (linear) | 'smart' (mild boost > 600 px/s)
+      areaScale: '100',       // '100' | '75' | '60' | '50'
+      offsetX: 0,             // -20 .. +20 Mac px
+      offsetY: 0,             // -20 .. +20 Mac px
+      smoothing: 'mild',      // 'off' | 'mild' | 'strong'
+      ghostInk: 'stay',       // 'stay' | 'fade' | 'off'
+      theme: 'ruled-dark',    // 'ruled-dark' | 'grid-dark' | 'paper-light' | 'black'
+      sidebarSide: 'right'    // 'right' | 'left'
+    };
+
+    const settings = Object.assign({}, DEFAULT_SETTINGS, loadSettings());
+    function loadSettings() {
+      try {
+        return JSON.parse(localStorage.getItem('penpad_settings_v1') || '{}');
+      } catch {
+        return {};
+      }
+    }
+    function saveSettings() {
+      try {
+        localStorage.setItem('penpad_settings_v1', JSON.stringify(settings));
+      } catch {}
+    }
+
+    // -----------------------------
+    // One-Euro Filter for smooth stylus writing
+    // -----------------------------
+    class LowPassFilter {
+      constructor() { this.hasLast = false; this.s = 0; }
+      reset() { this.hasLast = false; this.s = 0; }
+      filter(x, alpha) {
+        if (!this.hasLast) {
+          this.hasLast = true;
+          this.s = x;
+          return x;
+        }
+        this.s = alpha * x + (1 - alpha) * this.s;
+        return this.s;
+      }
+    }
+
+    class OneEuroFilter {
+      constructor(minCutoff = 1.6, beta = 0.04, dCutoff = 1.0) {
+        this.minCutoff = minCutoff;
+        this.beta = beta;
+        this.dCutoff = dCutoff;
+        this.xFilter = new LowPassFilter();
+        this.dxFilter = new LowPassFilter();
+        this.lastTime = null;
+      }
+      setParams(minCutoff, beta, dCutoff = 1.0) {
+        this.minCutoff = minCutoff;
+        this.beta = beta;
+        this.dCutoff = dCutoff;
+      }
+      reset() {
+        this.xFilter.reset();
+        this.dxFilter.reset();
+        this.lastTime = null;
+      }
+      alpha(cutoff, dt) {
+        const tau = 1.0 / (2 * Math.PI * cutoff);
+        return 1.0 / (1.0 + tau / dt);
+      }
+      filter(x, timestampMs) {
+        if (this.lastTime === null) {
+          this.lastTime = timestampMs;
+          this.xFilter.filter(x, 1);
+          this.dxFilter.filter(0, 1);
+          return x;
+        }
+        const dt = Math.max(0.001, (timestampMs - this.lastTime) / 1000.0);
+        this.lastTime = timestampMs;
+        const prev = this.xFilter.hasLast ? this.xFilter.s : x;
+        const dx = (x - prev) / dt;
+        const edx = this.dxFilter.filter(dx, this.alpha(this.dCutoff, dt));
+        const cutoff = this.minCutoff + this.beta * Math.abs(edx);
+        return this.xFilter.filter(x, this.alpha(cutoff, dt));
+      }
+    }
+
+    const filterX = new OneEuroFilter();
+    const filterY = new OneEuroFilter();
+
+    function applySmoothingPreset() {
+      // Data-calibrated pixel-space One-Euro presets (reduces corner lag from 15-25px to <3-4px at 120Hz)
+      if (settings.smoothing === 'mild') {
+        filterX.setParams(6.5, 0.18, 5.0);
+        filterY.setParams(6.5, 0.18, 5.0);
+      } else if (settings.smoothing === 'strong') {
+        filterX.setParams(2.8, 0.08, 3.0);
+        filterY.setParams(2.8, 0.08, 3.0);
+      }
+    }
+    applySmoothingPreset();
+
+    function filterPoint(nx, ny, t) {
+      if (settings.smoothing === 'off') return { nx, ny };
+      const w = Math.max(1, padW);
+      const h = Math.max(1, padH);
+      const fx = filterX.filter(nx * w, t);
+      const fy = filterY.filter(ny * h, t);
+      return {
+        nx: clamp01(fx / w),
+        ny: clamp01(fy / h)
+      };
+    }
+
+    function applyAreaScaleAndOffset(nx, ny) {
+      const scale = Math.min(1, Math.max(0.25, parseFloat(settings.areaScale) / 100 || 1));
+      const padMargin = (1 - scale) * 0.5;
+      let sx = padMargin + nx * scale;
+      let sy = padMargin + ny * scale;
+      const ox = (Number(settings.offsetX) || 0) / Math.max(1, macRegionW);
+      const oy = (Number(settings.offsetY) || 0) / Math.max(1, macRegionH);
+      return {
+        nx: clamp01(sx + ox),
+        ny: clamp01(sy + oy)
+      };
+    }
+
+    function clamp01(v) {
+      return v < 0 ? 0 : (v > 1 ? 1 : v);
+    }
+
+    // -----------------------------
+    // DOM References
+    // -----------------------------
+    const appEl = document.getElementById('app');
+    const stageEl = document.getElementById('stage');
+    const padFrame = document.getElementById('padFrame');
+    const bgCanvas = document.getElementById('bgCanvas');
+    const inkCanvas = document.getElementById('inkCanvas');
+    const cursorCanvas = document.getElementById('cursorCanvas');
+    const bgCtx = bgCanvas.getContext('2d');
+    const inkCtx = inkCanvas.getContext('2d');
+    const cursorCtx = cursorCanvas.getContext('2d');
+
+    const connDot = document.getElementById('connDot');
+    const connLabel = document.getElementById('connLabel');
+    const modeHud = document.getElementById('modeHud');
+    const debugStatus = document.getElementById('debugStatus');
+    const penStatusText = document.getElementById('penStatusText');
+
+    const btnHover = document.getElementById('btnHover');
+    const btnMode = document.getElementById('btnMode');
+    const modeIcon = document.getElementById('modeIcon');
+    const modeLbl = document.getElementById('modeLbl');
+    const btnUndo = document.getElementById('btnUndo');
+    const btnRedo = document.getElementById('btnRedo');
+    const btnShift = document.getElementById('btnShift');
+    const btnRightClick = document.getElementById('btnRightClick');
+    const btnClear = document.getElementById('btnClear');
+    const btnSettings = document.getElementById('btnSettings');
+    const settingsOverlay = document.getElementById('settingsOverlay');
+    const btnCloseSettings = document.getElementById('btnCloseSettings');
+    const btnFullscreen = document.getElementById('btnFullscreen');
+    const btnClearFromSettings = document.getElementById('btnClearFromSettings');
+    const btnResetCalibration = document.getElementById('btnResetCalibration');
+    const relativeSpeedBlock = document.getElementById('relativeSpeedBlock');
+    const areaScaleBlock = document.getElementById('areaScaleBlock');
+    const offsetBlock = document.getElementById('offsetBlock');
+    const relativeSpeedSlider = document.getElementById('relativeSpeedSlider');
+    const relativeSpeedVal = document.getElementById('relativeSpeedVal');
+    const speedRatioVal = document.getElementById('speedRatioVal');
+    const offsetXSlider = document.getElementById('offsetXSlider');
+    const offsetYSlider = document.getElementById('offsetYSlider');
+    const offsetXVal = document.getElementById('offsetXVal');
+    const offsetYVal = document.getElementById('offsetYVal');
+    const offsetVal = document.getElementById('offsetVal');
+
+    // -----------------------------
+    // State
+    // -----------------------------
+    let ws = null;
+    let wsPort = 8766;
+    let reconnectTimer = null;
+    let macRegionW = 1512;
+    let macRegionH = 982;
+    let padW = 800;
+    let padH = 520;
+    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    let penDetected = false;
+    let persistentMode = 'write'; // 'write' | 'pointer'
+    let hoverHeld = false;
+    const hoverPointerIds = new Set();
+    let shiftActive = false;
+
+    // Drawing / Pointer tracking
+    let activePointerId = null;
+    let activePointerType = null;
+    let activePointerIsHover = false;
+    let pointerDownPos = null;
+    let pointerDownTime = 0;
+    let pointerMovedDist = 0;
+    let currentStroke = null;
+    let strokes = []; // [{ points: [{nx, ny}], endedAt: number | null }]
+    let fadeRaf = null;
+    let sentEventCount = 0;
+    let lastPointerTypeSeen = 'unknown';
+    let lastWsUrl = '';
+    let lastIpadPx = { x: 0, y: 0 };
+    let lastRelClient = null;
+    let lastRelTime = null;
+    let lastSentAbsRaw = null;
+    let lastSentAbsFiltered = null;
+    const sampleTimes = [];
+    let currentHz = 0;
+
+    // Multi-touch gestures
+    const activeTouches = new Map(); // pointerId -> {x, y, startX, startY, startTime}
+    let gestureMaxCount = 0;
+    let gestureStartTime = 0;
+    let gestureMoved = 0;
+    let lastTwoFingerCenter = null;
+
+    // HUD toast helper
+    let hudTimer = null;
+    function showHud(msg, duration = 1500) {
+      modeHud.textContent = msg;
+      modeHud.classList.add('show');
+      clearTimeout(hudTimer);
+      if (duration > 0) {
+        hudTimer = setTimeout(() => modeHud.classList.remove('show'), duration);
+      }
+    }
+
+    // -----------------------------
+    // WebSocket Client
+    // -----------------------------
+    function recordSampleRate(tsMs) {
+      sampleTimes.push(tsMs);
+      const cutoff = tsMs - 500;
+      while (sampleTimes.length > 0 && sampleTimes[0] < cutoff) {
+        sampleTimes.shift();
+      }
+      if (sampleTimes.length >= 2) {
+        const span = Math.max(1, sampleTimes[sampleTimes.length - 1] - sampleTimes[0]);
+        currentHz = Math.round(((sampleTimes.length - 1) * 1000) / span);
+      } else {
+        currentHz = 0;
+      }
+    }
+
+    function sendMeta() {
+      send(`meta|${padW}|${padH}|${dpr.toFixed(2)}|${lastPointerTypeSeen}`);
+    }
+
+    function updateDebugStatus() {
+      const ok = ws && ws.readyState === WebSocket.OPEN;
+      if (ok) {
+        debugStatus.textContent = `متصل • ${lastPointerTypeSeen} • ${currentHz}Hz • pad:${padW}×${padH} • iPad(${lastIpadPx.x},${lastIpadPx.y}) • ارسال:${sentEventCount}`;
+        debugStatus.style.color = '#86efac';
+      } else {
+        debugStatus.textContent = `قطع — در حال اتصال به ${lastWsUrl || ('ws://' + location.hostname + ':' + wsPort)}`;
+        debugStatus.style.color = '#fca5a5';
+      }
+    }
+
+    function send(msg) {
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(msg);
+        const count = msg.indexOf('\n') === -1 ? 1 : msg.split('\n').length;
+        sentEventCount += count;
+        if (sentEventCount <= 5 || sentEventCount % 8 === 0) {
+          updateDebugStatus();
+        }
+      }
+    }
+
+    function setConnected(ok) {
+      connDot.classList.toggle('connected', ok);
+      connLabel.textContent = ok ? 'متصل' : 'قطع';
+      updateDebugStatus();
+    }
+
+    async function discoverAndConnect() {
+      try {
+        const res = await fetch('/health', { cache: 'no-store' });
+        if (res.ok) {
+          const data = await res.json();
+          if (data && data.wsPort) wsPort = data.wsPort;
+        }
+      } catch {}
+      connectWS();
+    }
+
+    function connectWS() {
+      if (reconnectTimer) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
+      if (ws) {
+        try { ws.close(); } catch {}
+        ws = null;
+      }
+      const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const url = `${proto}//${location.hostname}:${wsPort}`;
+      lastWsUrl = url;
+      updateDebugStatus();
+      const sock = new WebSocket(url);
+      ws = sock;
+
+      sock.onopen = () => {
+        if (ws !== sock) return;
+        setConnected(true);
+        sendMeta();
+        send('ping');
+        showHud('متصل به مک', 1200);
+      };
+
+      sock.onmessage = (ev) => {
+        if (typeof ev.data !== 'string') return;
+        if (ev.data === 'pong') return;
+        if (ev.data.startsWith('{')) {
+          try {
+            const msg = JSON.parse(ev.data);
+            if (msg.type === 'config' && msg.w > 0 && msg.h > 0) {
+              macRegionW = msg.w;
+              macRegionH = msg.h;
+              resizePad();
+            }
+          } catch {}
+        }
+      };
+
+      sock.onclose = () => {
+        if (ws !== sock) return;
+        setConnected(false);
+        reconnectTimer = setTimeout(connectWS, 1200);
+      };
+
+      sock.onerror = () => {
+        try { sock.close(); } catch {}
+      };
+    }
+
+    // -----------------------------
+    // Layout & Canvas Rendering
+    // -----------------------------
+    function resizePad() {
+      const stageRect = stageEl.getBoundingClientRect();
+      const availW = Math.max(120, stageRect.width - 20);
+      const availH = Math.max(120, stageRect.height - 20);
+      const targetRatio = macRegionW / Math.max(1, macRegionH);
+      const availRatio = availW / availH;
+
+      if (availRatio > targetRatio) {
+        padH = availH;
+        padW = availH * targetRatio;
+      } else {
+        padW = availW;
+        padH = availW / targetRatio;
+      }
+
+      padW = Math.floor(padW);
+      padH = Math.floor(padH);
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      padFrame.style.width = padW + 'px';
+      padFrame.style.height = padH + 'px';
+
+      for (const c of [bgCanvas, inkCanvas, cursorCanvas]) {
+        c.width = Math.max(1, Math.round(padW * dpr));
+        c.height = Math.max(1, Math.round(padH * dpr));
+      }
+
+      bgCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      inkCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      cursorCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      drawBackground();
+      redrawInk();
+      sendMeta();
+      updateCalibrationControlsUI();
+      updateDebugStatus();
+    }
+
+    function drawBackground() {
+      const theme = settings.theme;
+      bgCtx.clearRect(0, 0, padW, padH);
+
+      if (theme === 'paper-light') {
+        bgCtx.fillStyle = '#f8f5ec';
+        bgCtx.fillRect(0, 0, padW, padH);
+        // Ruled lines
+        const step = Math.max(28, Math.round(padH / 16));
+        bgCtx.strokeStyle = 'rgba(71, 85, 105, 0.18)';
+        bgCtx.lineWidth = 1;
+        bgCtx.beginPath();
+        for (let y = step; y < padH; y += step) {
+          bgCtx.moveTo(0, y + 0.5);
+          bgCtx.lineTo(padW, y + 0.5);
+        }
+        bgCtx.stroke();
+        // Subtle margin line
+        bgCtx.strokeStyle = 'rgba(239, 68, 68, 0.18)';
+        bgCtx.beginPath();
+        bgCtx.moveTo(padW - 44.5, 0);
+        bgCtx.lineTo(padW - 44.5, padH);
+        bgCtx.stroke();
+      } else if (theme === 'grid-dark') {
+        bgCtx.fillStyle = '#10141d';
+        bgCtx.fillRect(0, 0, padW, padH);
+        const step = 28;
+        bgCtx.fillStyle = 'rgba(148, 163, 184, 0.26)';
+        for (let y = step; y < padH; y += step) {
+          for (let x = step; x < padW; x += step) {
+            bgCtx.fillRect(x - 0.8, y - 0.8, 1.6, 1.6);
+          }
+        }
+      } else if (theme === 'black') {
+        bgCtx.fillStyle = '#050608';
+        bgCtx.fillRect(0, 0, padW, padH);
+      } else {
+        // ruled-dark (default)
+        bgCtx.fillStyle = '#121620';
+        bgCtx.fillRect(0, 0, padW, padH);
+        const step = Math.max(28, Math.round(padH / 16));
+        bgCtx.strokeStyle = 'rgba(148, 163, 184, 0.13)';
+        bgCtx.lineWidth = 1;
+        bgCtx.beginPath();
+        for (let y = step; y < padH; y += step) {
+          bgCtx.moveTo(0, y + 0.5);
+          bgCtx.lineTo(padW, y + 0.5);
+        }
+        bgCtx.stroke();
+        bgCtx.strokeStyle = 'rgba(56, 189, 248, 0.16)';
+        bgCtx.beginPath();
+        bgCtx.moveTo(padW - 44.5, 0);
+        bgCtx.lineTo(padW - 44.5, padH);
+        bgCtx.stroke();
+      }
+    }
+
+    function strokeColor() {
+      return settings.theme === 'paper-light' ? '#1e293b' : '#7dd3fc';
+    }
+
+    function drawSingleStroke(ctx, pts, alpha = 1.0) {
+      if (!pts || pts.length === 0) return;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = strokeColor();
+      ctx.fillStyle = strokeColor();
+      ctx.lineWidth = 2.2;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+
+      if (pts.length === 1) {
+        const x = pts[0].nx * padW;
+        const y = pts[0].ny * padH;
+        ctx.beginPath();
+        ctx.arc(x, y, 1.3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        return;
+      }
+
+      ctx.beginPath();
+      ctx.moveTo(pts[0].nx * padW, pts[0].ny * padH);
+      for (let i = 1; i < pts.length - 1; i++) {
+        const mx = (pts[i].nx + pts[i + 1].nx) * 0.5 * padW;
+        const my = (pts[i].ny + pts[i + 1].ny) * 0.5 * padH;
+        ctx.quadraticCurveTo(pts[i].nx * padW, pts[i].ny * padH, mx, my);
+      }
+      const last = pts[pts.length - 1];
+      ctx.lineTo(last.nx * padW, last.ny * padH);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function redrawInk() {
+      inkCtx.clearRect(0, 0, padW, padH);
+      if (settings.ghostInk === 'off') return;
+      const now = performance.now();
+      const FADE_MS = 5000;
+      let needsMoreFrames = false;
+
+      if (settings.ghostInk === 'fade') {
+        strokes = strokes.filter(s => s.endedAt === null || (now - s.endedAt) < FADE_MS);
+      }
+
+      for (const s of strokes) {
+        let alpha = 0.72;
+        if (settings.ghostInk === 'fade' && s.endedAt !== null) {
+          const age = now - s.endedAt;
+          const remain = Math.max(0, 1 - age / FADE_MS);
+          alpha = 0.78 * remain * remain;
+          needsMoreFrames = true;
+        }
+        drawSingleStroke(inkCtx, s.points, alpha);
+      }
+
+      if (needsMoreFrames && !fadeRaf) {
+        fadeRaf = requestAnimationFrame(() => {
+          fadeRaf = null;
+          redrawInk();
+        });
+      }
+    }
+
+    function clearInk() {
+      strokes = [];
+      currentStroke = null;
+      inkCtx.clearRect(0, 0, padW, padH);
+    }
+
+    function drawCursorReticle(nx, ny, isHover) {
+      cursorCtx.clearRect(0, 0, padW, padH);
+      if (nx === null || ny === null) return;
+      const x = nx * padW;
+      const y = ny * padH;
+
+      cursorCtx.save();
+      if (isHover) {
+        cursorCtx.strokeStyle = '#fbbf24';
+        cursorCtx.lineWidth = 1.6;
+        cursorCtx.beginPath();
+        cursorCtx.arc(x, y, 11, 0, Math.PI * 2);
+        cursorCtx.stroke();
+        cursorCtx.beginPath();
+        cursorCtx.moveTo(x - 16, y); cursorCtx.lineTo(x - 5, y);
+        cursorCtx.moveTo(x + 5, y);  cursorCtx.lineTo(x + 16, y);
+        cursorCtx.moveTo(x, y - 16); cursorCtx.lineTo(x, y - 5);
+        cursorCtx.moveTo(x, y + 5);  cursorCtx.lineTo(x, y + 16);
+        cursorCtx.stroke();
+      } else {
+        cursorCtx.fillStyle = 'rgba(56, 189, 248, 0.5)';
+        cursorCtx.beginPath();
+        cursorCtx.arc(x, y, 4.5, 0, Math.PI * 2);
+        cursorCtx.fill();
+      }
+      cursorCtx.restore();
+    }
+
+    // -----------------------------
+    // Input Mode & Palm Rejection Logic
+    // -----------------------------
+    function isPenAllowed(pointerType) {
+      if (settings.inputMode === 'pen') {
+        return pointerType === 'pen';
+      }
+      if (settings.inputMode === 'all') {
+        return pointerType === 'pen' || pointerType === 'touch' || pointerType === 'mouse';
+      }
+      // auto mode
+      if (pointerType === 'pen') {
+        if (!penDetected) {
+          penDetected = true;
+          updatePenStatusLabel();
+          showHud('حالت فقط قلم فعال شد (ضد لمس کف دست)', 2200);
+        }
+        return true;
+      }
+      if (pointerType === 'mouse') return true;
+      // touch: allowed only before any 'pen' event has ever been seen
+      return !penDetected;
+    }
+
+    function updatePenStatusLabel() {
+      if (settings.inputMode === 'pen') {
+        penStatusText.textContent = 'ضد لمس فعال';
+      } else if (settings.inputMode === 'all') {
+        penStatusText.textContent = 'قلم + لمس فعال';
+      } else if (penDetected) {
+        penStatusText.textContent = 'تشخیص خودکار: فقط قلم';
+      } else if (lastPointerTypeSeen === 'touch') {
+        penStatusText.textContent = 'قلم خازنی (touch)';
+      } else {
+        penStatusText.textContent = 'تشخیص خودکار: آماده';
+      }
+    }
+
+    function toNormalized(clientX, clientY) {
+      const rect = padFrame.getBoundingClientRect();
+      return {
+        nx: clamp01((clientX - rect.left) / Math.max(1, rect.width)),
+        ny: clamp01((clientY - rect.top) / Math.max(1, rect.height))
+      };
+    }
+
+    function effectiveHover() {
+      return hoverHeld || persistentMode === 'pointer';
+    }
+
+    function fmt(n) {
+      return n.toFixed(4);
+    }
+
+    // -----------------------------
+    // Canvas Pointer Events
+    // -----------------------------
+    padFrame.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      if (settingsOverlay.classList.contains('open')) return;
+
+      const ptType = e.pointerType || 'touch';
+      const prevType = lastPointerTypeSeen;
+      lastPointerTypeSeen = ptType;
+      if (ptType !== prevType) sendMeta();
+      updateDebugStatus();
+
+      // Palm-blocks-Pen fix: if a real 'pen' arrives while a stray 'touch' holds the lock, preempt it!
+      if (ptType === 'pen' && activePointerId !== null && activePointerType !== 'pen') {
+        if (settings.mappingMode === 'relative') {
+          send(`ru|${(e.timeStamp || performance.now()).toFixed(1)}`);
+        } else if (pointerDownPos) {
+          const mappedPrev = applyAreaScaleAndOffset(pointerDownPos.nx, pointerDownPos.ny);
+          send(`u|${fmt(mappedPrev.nx)}|${fmt(mappedPrev.ny)}|${fmt(pointerDownPos.nx)}|${fmt(pointerDownPos.ny)}|${(e.timeStamp || performance.now()).toFixed(1)}`);
+        }
+        if (currentStroke) {
+          if ((performance.now() - pointerDownTime) < 150 && strokes.length > 0 && strokes[strokes.length - 1] === currentStroke) {
+            strokes.pop();
+          } else {
+            currentStroke.endedAt = performance.now();
+          }
+          currentStroke = null;
+          redrawInk();
+        }
+        activePointerId = null;
+        activePointerType = null;
+        activePointerIsHover = false;
+        lastRelClient = null;
+        activeTouches.clear();
+        gestureMaxCount = 0;
+        lastTwoFingerCenter = null;
+      }
+
+      const allowedAsStylus = isPenAllowed(ptType);
+
+      // Handle multi-finger touch gestures when not allowed as stylus
+      if (!allowedAsStylus && ptType === 'touch') {
+        if (activePointerId === null) {
+          handleGestureDown(e);
+        }
+        return;
+      }
+
+      // If in auto/all and user puts a 2nd finger down quickly, cancel drawing and switch to gesture
+      if (ptType === 'touch' && activePointerId !== null && activePointerId !== e.pointerId) {
+        if (pointerMovedDist < 10 && (performance.now() - pointerDownTime) < 160) {
+          if (settings.mappingMode === 'relative') {
+            send(`ru|${(e.timeStamp || performance.now()).toFixed(1)}`);
+          } else if (pointerDownPos) {
+            const mappedPrev = applyAreaScaleAndOffset(pointerDownPos.nx, pointerDownPos.ny);
+            send(`u|${fmt(mappedPrev.nx)}|${fmt(mappedPrev.ny)}|${fmt(pointerDownPos.nx)}|${fmt(pointerDownPos.ny)}|${(e.timeStamp || performance.now()).toFixed(1)}`);
+          }
+          activePointerId = null;
+          activePointerType = null;
+          lastRelClient = null;
+          currentStroke = null;
+          redrawInk();
+          handleGestureDown(e);
+        }
+        return;
+      }
+
+      if (activePointerId !== null) return;
+
+      activePointerId = e.pointerId;
+      activePointerType = ptType;
+      activePointerIsHover = effectiveHover();
+      try { padFrame.setPointerCapture(e.pointerId); } catch {}
+
+      filterX.reset();
+      filterY.reset();
+
+      const raw = toNormalized(e.clientX, e.clientY);
+      const t = e.timeStamp || performance.now();
+      const smoothed = filterPoint(raw.nx, raw.ny, t);
+      lastIpadPx = { x: Math.round(raw.nx * padW), y: Math.round(raw.ny * padH) };
+      lastRelClient = { x: e.clientX, y: e.clientY };
+      lastRelTime = t;
+      lastSentAbsRaw = raw;
+      lastSentAbsFiltered = smoothed;
+      recordSampleRate(performance.now());
+
+      pointerDownPos = smoothed;
+      pointerDownTime = performance.now();
+      pointerMovedDist = 0;
+
+      if (settings.mappingMode === 'relative') {
+        if (!activePointerIsHover) {
+          send(`rd|${t.toFixed(1)}`);
+          drawCursorReticle(smoothed.nx, smoothed.ny, false);
+          if (settings.ghostInk !== 'off') {
+            currentStroke = { points: [{ nx: smoothed.nx, ny: smoothed.ny }], endedAt: null };
+            strokes.push(currentStroke);
+            if (strokes.length > 260) strokes.shift();
+            redrawInk();
+          }
+        } else {
+          drawCursorReticle(smoothed.nx, smoothed.ny, true);
+        }
+      } else {
+        const mapped = applyAreaScaleAndOffset(smoothed.nx, smoothed.ny);
+        if (activePointerIsHover) {
+          send(`h|${fmt(mapped.nx)}|${fmt(mapped.ny)}|${fmt(raw.nx)}|${fmt(raw.ny)}|${t.toFixed(1)}`);
+          drawCursorReticle(smoothed.nx, smoothed.ny, true);
+        } else {
+          const p = (typeof e.pressure === 'number' && e.pressure > 0) ? e.pressure : 0.5;
+          send(`d|${fmt(mapped.nx)}|${fmt(mapped.ny)}|${p.toFixed(3)}|${fmt(raw.nx)}|${fmt(raw.ny)}|${t.toFixed(1)}`);
+          drawCursorReticle(smoothed.nx, smoothed.ny, false);
+          if (settings.ghostInk !== 'off') {
+            currentStroke = { points: [{ nx: smoothed.nx, ny: smoothed.ny }], endedAt: null };
+            strokes.push(currentStroke);
+            if (strokes.length > 260) strokes.shift();
+            redrawInk();
+          }
+        }
+      }
+    }, { passive: false });
+
+    padFrame.addEventListener('pointermove', (e) => {
+      e.preventDefault();
+
+      if (activeTouches.has(e.pointerId)) {
+        handleGestureMove(e);
+        return;
+      }
+
+      if (e.pointerId !== activePointerId) {
+        // Real hardware hover if supported
+        if (e.pointerType === 'pen' && e.buttons === 0 && settings.mappingMode === 'absolute') {
+          const raw = toNormalized(e.clientX, e.clientY);
+          const t = e.timeStamp || performance.now();
+          const mapped = applyAreaScaleAndOffset(raw.nx, raw.ny);
+          lastIpadPx = { x: Math.round(raw.nx * padW), y: Math.round(raw.ny * padH) };
+          recordSampleRate(performance.now());
+          send(`h|${fmt(mapped.nx)}|${fmt(mapped.ny)}|${fmt(raw.nx)}|${fmt(raw.ny)}|${t.toFixed(1)}`);
+          drawCursorReticle(raw.nx, raw.ny, true);
+        }
+        return;
+      }
+
+      // Dynamic switch if user presses/releases Hover button mid-stroke
+      const wantHover = effectiveHover();
+      if (wantHover !== activePointerIsHover) {
+        const raw = toNormalized(e.clientX, e.clientY);
+        const t = e.timeStamp || performance.now();
+        lastRelClient = { x: e.clientX, y: e.clientY };
+        if (wantHover) {
+          // Lift pen cleanly and enter hover
+          if (settings.mappingMode === 'relative') {
+            send(`ru|${t.toFixed(1)}`);
+          } else {
+            const mapped = applyAreaScaleAndOffset(raw.nx, raw.ny);
+            send(`u|${fmt(mapped.nx)}|${fmt(mapped.ny)}|${fmt(raw.nx)}|${fmt(raw.ny)}|${t.toFixed(1)}`);
+            send(`h|${fmt(mapped.nx)}|${fmt(mapped.ny)}|${fmt(raw.nx)}|${fmt(raw.ny)}|${t.toFixed(1)}`);
+          }
+          if (currentStroke) {
+            currentStroke.endedAt = performance.now();
+            currentStroke = null;
+          }
+          activePointerIsHover = true;
+          drawCursorReticle(raw.nx, raw.ny, true);
+        } else {
+          // Re-engage pen
+          activePointerIsHover = false;
+          if (settings.mappingMode === 'relative') {
+            send(`rd|${t.toFixed(1)}`);
+          } else {
+            const mapped = applyAreaScaleAndOffset(raw.nx, raw.ny);
+            const p = (typeof e.pressure === 'number' && e.pressure > 0) ? e.pressure : 0.5;
+            send(`d|${fmt(mapped.nx)}|${fmt(mapped.ny)}|${p.toFixed(3)}|${fmt(raw.nx)}|${fmt(raw.ny)}|${t.toFixed(1)}`);
+          }
+          drawCursorReticle(raw.nx, raw.ny, false);
+          if (settings.ghostInk !== 'off') {
+            currentStroke = { points: [{ nx: raw.nx, ny: raw.ny }], endedAt: null };
+            strokes.push(currentStroke);
+            redrawInk();
+          }
+        }
+        return;
+      }
+
+      const events = (typeof e.getCoalescedEvents === 'function') ? e.getCoalescedEvents() : [e];
+      const list = (events && events.length > 0) ? events : [e];
+      const batch = [];
+      let lastPt = null;
+      const nowPerf = performance.now();
+
+      for (const ce of list) {
+        const raw = toNormalized(ce.clientX, ce.clientY);
+        const t = ce.timeStamp || nowPerf;
+        const smoothed = filterPoint(raw.nx, raw.ny, t);
+        lastPt = smoothed;
+        lastIpadPx = { x: Math.round(raw.nx * padW), y: Math.round(raw.ny * padH) };
+        recordSampleRate(nowPerf);
+
+        const distX = (smoothed.nx - pointerDownPos.nx) * padW;
+        const distY = (smoothed.ny - pointerDownPos.ny) * padH;
+        pointerMovedDist = Math.max(pointerMovedDist, Math.hypot(distX, distY));
+
+        if (settings.mappingMode === 'relative') {
+          if (lastRelClient) {
+            const baseSpeed = Number(settings.relativeSpeed) || 0.8;
+            const rawDx = ce.clientX - lastRelClient.x;
+            const rawDy = ce.clientY - lastRelClient.y;
+            let accel = 1.0;
+            if (settings.relativeAccel === 'smart' && lastRelTime !== null) {
+              const dtSec = Math.max(0.002, (t - lastRelTime) / 1000.0);
+              const pxPerSec = Math.hypot(rawDx, rawDy) / dtSec;
+              if (pxPerSec > 600) {
+                accel = Math.min(1.45, 1.0 + (pxPerSec - 600) / 1800.0);
+              }
+            }
+            const scaleX = baseSpeed * accel * (macRegionW / Math.max(1, padW));
+            const scaleY = baseSpeed * accel * (macRegionH / Math.max(1, padH));
+            const dx = rawDx * scaleX;
+            const dy = rawDy * scaleY;
+            if (Math.abs(dx) > 0.05 || Math.abs(dy) > 0.05) {
+              if (activePointerIsHover) {
+                batch.push(`rh|${dx.toFixed(2)}|${dy.toFixed(2)}|${t.toFixed(1)}`);
+              } else {
+                batch.push(`rm|${dx.toFixed(2)}|${dy.toFixed(2)}|${t.toFixed(1)}`);
+              }
+            }
+          }
+          lastRelClient = { x: ce.clientX, y: ce.clientY };
+          lastRelTime = t;
+          if (!activePointerIsHover && currentStroke && settings.ghostInk !== 'off') {
+            currentStroke.points.push({ nx: smoothed.nx, ny: smoothed.ny });
+          }
+        } else {
+          lastSentAbsRaw = raw;
+          lastSentAbsFiltered = smoothed;
+          const mapped = applyAreaScaleAndOffset(smoothed.nx, smoothed.ny);
+          if (activePointerIsHover) {
+            batch.push(`h|${fmt(mapped.nx)}|${fmt(mapped.ny)}|${fmt(raw.nx)}|${fmt(raw.ny)}|${t.toFixed(1)}`);
+          } else {
+            const p = (typeof ce.pressure === 'number' && ce.pressure > 0) ? ce.pressure : 0.5;
+            batch.push(`m|${fmt(mapped.nx)}|${fmt(mapped.ny)}|${p.toFixed(3)}|${fmt(raw.nx)}|${fmt(raw.ny)}|${t.toFixed(1)}`);
+            if (currentStroke && settings.ghostInk !== 'off') {
+              currentStroke.points.push({ nx: smoothed.nx, ny: smoothed.ny });
+            }
+          }
+        }
+      }
+
+      if (batch.length > 0) {
+        send(batch.join('\n'));
+      }
+
+      if (lastPt) {
+        drawCursorReticle(lastPt.nx, lastPt.ny, activePointerIsHover);
+        if (currentStroke && settings.ghostInk !== 'off') {
+          redrawInk();
+        }
+      }
+    }, { passive: false });
+
+    function finishPointer(e) {
+      if (activeTouches.has(e.pointerId)) {
+        handleGestureUp(e);
+        return;
+      }
+      if (e.pointerId !== activePointerId) return;
+
+      const raw = toNormalized(e.clientX, e.clientY);
+      const t = e.timeStamp || performance.now();
+      const elapsed = performance.now() - pointerDownTime;
+
+      if (settings.mappingMode === 'relative') {
+        if (activePointerIsHover) {
+          if (persistentMode === 'pointer' && !hoverHeld && elapsed < 210 && pointerMovedDist < 9) {
+            send(`rd|${t.toFixed(1)}\nru|${t.toFixed(1)}`);
+          }
+        } else {
+          send(`ru|${t.toFixed(1)}`);
+          if (currentStroke) {
+            currentStroke.endedAt = performance.now();
+            currentStroke = null;
+            if (settings.ghostInk === 'fade') redrawInk();
+          }
+        }
+      } else {
+        if (activePointerIsHover) {
+          const mapped = applyAreaScaleAndOffset(raw.nx, raw.ny);
+          // In persistent pointer mode, a quick tap acts as a left click!
+          if (persistentMode === 'pointer' && !hoverHeld && elapsed < 210 && pointerMovedDist < 9) {
+            send(`d|${fmt(mapped.nx)}|${fmt(mapped.ny)}|0.5|${fmt(raw.nx)}|${fmt(raw.ny)}|${t.toFixed(1)}\nu|${fmt(mapped.nx)}|${fmt(mapped.ny)}|${fmt(raw.nx)}|${fmt(raw.ny)}|${t.toFixed(1)}`);
+          }
+        } else {
+          // Use last filtered position on liftoff to eliminate capacitive stylus liftoff hook
+          const relRaw = lastSentAbsRaw || raw;
+          const relPt = lastSentAbsFiltered || relRaw;
+          const mapped = applyAreaScaleAndOffset(relPt.nx, relPt.ny);
+          send(`u|${fmt(mapped.nx)}|${fmt(mapped.ny)}|${fmt(relRaw.nx)}|${fmt(relRaw.ny)}|${t.toFixed(1)}`);
+          if (currentStroke) {
+            currentStroke.endedAt = performance.now();
+            currentStroke = null;
+            if (settings.ghostInk === 'fade') redrawInk();
+          }
+        }
+      }
+
+      drawCursorReticle(null, null, false);
+      activePointerId = null;
+      activePointerType = null;
+      activePointerIsHover = false;
+      pointerDownPos = null;
+      lastRelClient = null;
+      lastRelTime = null;
+      lastSentAbsRaw = null;
+      lastSentAbsFiltered = null;
+    }
+
+    padFrame.addEventListener('pointerup', finishPointer, { passive: false });
+    padFrame.addEventListener('pointercancel', finishPointer, { passive: false });
+
+    // Block Safari native gestures / zoom / bounce only on the writing stage (keeps sidebar & settings responsive)
+    for (const el of [stageEl, padFrame]) {
+      for (const evName of ['touchstart', 'touchmove', 'gesturestart', 'gesturechange', 'gestureend', 'contextmenu']) {
+        el.addEventListener(evName, (e) => {
+          if (settingsOverlay.classList.contains('open')) return;
+          e.preventDefault();
+        }, { passive: false });
+      }
+    }
+
+    // -----------------------------
+    // Multi-Finger Touch Gestures (Undo / Redo / Scroll)
+    // -----------------------------
+    function handleGestureDown(e) {
+      if (activeTouches.size === 0) {
+        gestureMaxCount = 0;
+        gestureStartTime = performance.now();
+        gestureMoved = 0;
+        lastTwoFingerCenter = null;
+      }
+      activeTouches.set(e.pointerId, {
+        x: e.clientX, y: e.clientY,
+        startX: e.clientX, startY: e.clientY
+      });
+      gestureMaxCount = Math.max(gestureMaxCount, activeTouches.size);
+      if (activeTouches.size === 2) {
+        const pts = Array.from(activeTouches.values());
+        lastTwoFingerCenter = {
+          x: (pts[0].x + pts[1].x) / 2,
+          y: (pts[0].y + pts[1].y) / 2
+        };
+      }
+    }
+
+    function handleGestureMove(e) {
+      const info = activeTouches.get(e.pointerId);
+      if (!info) return;
+      info.x = e.clientX;
+      info.y = e.clientY;
+      gestureMoved = Math.max(gestureMoved, Math.hypot(info.x - info.startX, info.y - info.startY));
+
+      if (activeTouches.size === 2 && lastTwoFingerCenter) {
+        const pts = Array.from(activeTouches.values());
+        const cx = (pts[0].x + pts[1].x) / 2;
+        const cy = (pts[0].y + pts[1].y) / 2;
+        const dx = (cx - lastTwoFingerCenter.x) * 1.4;
+        const dy = (cy - lastTwoFingerCenter.y) * 1.4;
+        lastTwoFingerCenter = { x: cx, y: cy };
+        if (Math.abs(dx) > 0.4 || Math.abs(dy) > 0.4) {
+          send(`s|${dx.toFixed(1)}|${dy.toFixed(1)}`);
+        }
+      }
+    }
+
+    function handleGestureUp(e) {
+      activeTouches.delete(e.pointerId);
+      if (activeTouches.size === 0) {
+        const elapsed = performance.now() - gestureStartTime;
+        if (gestureMaxCount === 2 && elapsed < 240 && gestureMoved < 14) {
+          send('cmd|undo');
+          showHud('↩️ Undo', 700);
+        } else if (gestureMaxCount === 3 && elapsed < 280 && gestureMoved < 18) {
+          send('cmd|redo');
+          showHud('↪️ Redo', 700);
+        }
+        gestureMaxCount = 0;
+        lastTwoFingerCenter = null;
+      }
+    }
+
+    // -----------------------------
+    // Sidebar Controls (isolated from canvas)
+    // -----------------------------
+    function isolateButton(el) {
+      for (const evName of ['touchstart', 'touchmove', 'touchend']) {
+        el.addEventListener(evName, (e) => e.stopPropagation(), { passive: false });
+      }
+    }
+
+    // Hold-to-Hover big thumb button (works simultaneously while writing!)
+    isolateButton(btnHover);
+    function updateHoverVisual() {
+      hoverHeld = hoverPointerIds.size > 0;
+      btnHover.classList.toggle('holding', hoverHeld);
+      padFrame.classList.toggle('hover-active', effectiveHover());
+      if (hoverHeld) {
+        showHud('✋ حالت Hover — حرکت بدون نوشتن', 0);
+      } else if (persistentMode === 'pointer') {
+        showHud('🖱️ حالت اشاره‌گر (تپ = کلیک)', 1200);
+      } else {
+        modeHud.classList.remove('show');
+      }
+    }
+
+    btnHover.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      hoverPointerIds.add(e.pointerId);
+      try { btnHover.setPointerCapture(e.pointerId); } catch {}
+      updateHoverVisual();
+    }, { passive: false });
+
+    const releaseHover = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      hoverPointerIds.delete(e.pointerId);
+      updateHoverVisual();
+    };
+    btnHover.addEventListener('pointerup', releaseHover, { passive: false });
+    btnHover.addEventListener('pointercancel', releaseHover, { passive: false });
+
+    // Mode toggle (Write / Pointer)
+    isolateButton(btnMode);
+    btnMode.addEventListener('click', (e) => {
+      e.stopPropagation();
+      persistentMode = (persistentMode === 'write') ? 'pointer' : 'write';
+      const isPtr = persistentMode === 'pointer';
+      btnMode.classList.toggle('pointer-mode', isPtr);
+      modeIcon.textContent = isPtr ? '🖱️' : '✏️';
+      modeLbl.textContent = isPtr ? 'اشاره‌گر' : 'نوشتن';
+      padFrame.classList.toggle('hover-active', effectiveHover());
+      showHud(isPtr ? '🖱️ حالت اشاره‌گر — تپ برای کلیک' : '✏️ حالت نوشتن', 1100);
+    });
+
+    // Undo / Redo / Shift / RightClick / Clear
+    for (const btn of [btnUndo, btnRedo, btnShift, btnRightClick, btnClear, btnSettings]) {
+      isolateButton(btn);
+    }
+
+    btnUndo.addEventListener('click', () => { send('cmd|undo'); showHud('↩️ Undo', 600); });
+    btnRedo.addEventListener('click', () => { send('cmd|redo'); showHud('↪️ Redo', 600); });
+    btnRightClick.addEventListener('click', () => { send('rc'); showHud('کلیک راست', 600); });
+    btnClear.addEventListener('click', () => { clearInk(); showHud('رد قلم پاک شد', 650); });
+
+    btnShift.addEventListener('click', () => {
+      shiftActive = !shiftActive;
+      btnShift.classList.toggle('active', shiftActive);
+      send(`mod|shift|${shiftActive ? '1' : '0'}`);
+      showHud(shiftActive ? '⇧ Shift روشن (خط صاف)' : '⇧ Shift خاموش', 800);
+    });
+
+    // -----------------------------
+    // Settings Panel
+    // -----------------------------
+    function updateCalibrationControlsUI() {
+      const isRel = settings.mappingMode === 'relative';
+      relativeSpeedBlock.classList.toggle('hidden-block', !isRel);
+      areaScaleBlock.classList.toggle('hidden-block', isRel);
+      offsetBlock.classList.toggle('hidden-block', isRel);
+
+      const speed = Number(settings.relativeSpeed) || 0.8;
+      relativeSpeedSlider.value = String(speed);
+      const baseRatio = padW > 0 ? (macRegionW / padW) : 1.0;
+      relativeSpeedVal.textContent = `${speed.toFixed(2)}× (${(speed * baseRatio).toFixed(2)}×)`;
+
+      if (speedRatioVal) {
+        const scale = Math.min(1, Math.max(0.25, parseFloat(settings.areaScale) / 100 || 1));
+        const effRatio = padW > 0 ? ((macRegionW * scale) / padW) : 1.0;
+        speedRatioVal.textContent = `${effRatio.toFixed(2)}×`;
+      }
+
+      const ox = Number(settings.offsetX) || 0;
+      const oy = Number(settings.offsetY) || 0;
+      offsetXSlider.value = String(ox);
+      offsetYSlider.value = String(oy);
+      offsetXVal.textContent = `${ox}px`;
+      offsetYVal.textContent = `${oy}px`;
+      offsetVal.textContent = `${ox}, ${oy}`;
+    }
+
+    function applyAllSettingsUI() {
+      appEl.classList.toggle('sidebar-left', settings.sidebarSide === 'left');
+      document.querySelectorAll('.seg').forEach((seg) => {
+        const key = seg.dataset.setting;
+        seg.querySelectorAll('button').forEach((btn) => {
+          btn.classList.toggle('selected', btn.dataset.value === String(settings[key]));
+        });
+      });
+      updateCalibrationControlsUI();
+      applySmoothingPreset();
+      updatePenStatusLabel();
+      resizePad();
+    }
+
+    relativeSpeedSlider.addEventListener('input', () => {
+      settings.relativeSpeed = parseFloat(relativeSpeedSlider.value) || 0.8;
+      saveSettings();
+      updateCalibrationControlsUI();
+    });
+    offsetXSlider.addEventListener('input', () => {
+      settings.offsetX = parseInt(offsetXSlider.value, 10) || 0;
+      saveSettings();
+      updateCalibrationControlsUI();
+    });
+    offsetYSlider.addEventListener('input', () => {
+      settings.offsetY = parseInt(offsetYSlider.value, 10) || 0;
+      saveSettings();
+      updateCalibrationControlsUI();
+    });
+    btnResetCalibration.addEventListener('click', () => {
+      settings.relativeSpeed = DEFAULT_SETTINGS.relativeSpeed;
+      settings.relativeAccel = DEFAULT_SETTINGS.relativeAccel;
+      settings.areaScale = DEFAULT_SETTINGS.areaScale;
+      settings.offsetX = DEFAULT_SETTINGS.offsetX;
+      settings.offsetY = DEFAULT_SETTINGS.offsetY;
+      saveSettings();
+      applyAllSettingsUI();
+      showHud('کالیبراسیون بازنشانی شد', 1000);
+    });
+
+    document.querySelectorAll('.seg button').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const seg = btn.closest('.seg');
+        const key = seg.dataset.setting;
+        settings[key] = btn.dataset.value;
+        saveSettings();
+        applyAllSettingsUI();
+      });
+    });
+
+    btnSettings.addEventListener('click', () => {
+      updatePenStatusLabel();
+      settingsOverlay.classList.add('open');
+    });
+    btnCloseSettings.addEventListener('click', () => settingsOverlay.classList.remove('open'));
+    settingsOverlay.addEventListener('click', (e) => {
+      if (e.target === settingsOverlay) settingsOverlay.classList.remove('open');
+    });
+
+    btnClearFromSettings.addEventListener('click', () => {
+      clearInk();
+      settingsOverlay.classList.remove('open');
+    });
+
+    btnFullscreen.addEventListener('click', async () => {
+      try {
+        if (!document.fullscreenElement) {
+          await document.documentElement.requestFullscreen();
+        } else {
+          await document.exitFullscreen();
+        }
+      } catch {
+        showHud('در Safari از Share ← Add to Home Screen استفاده کنید', 2600);
+      }
+      settingsOverlay.classList.remove('open');
+    });
+
+    // -----------------------------
+    // Wake Lock & Lifecycle
+    // -----------------------------
+    let wakeLock = null;
+    async function requestWakeLock() {
+      try {
+        if ('wakeLock' in navigator) {
+          wakeLock = await navigator.wakeLock.request('screen');
+        }
+      } catch {}
+    }
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        requestWakeLock();
+        if (!ws || ws.readyState === WebSocket.CLOSED) connectWS();
+      }
+    });
+
+    window.addEventListener('resize', resizePad);
+    window.addEventListener('orientationchange', () => setTimeout(resizePad, 120));
+
+    // Boot
+    applyAllSettingsUI();
+    requestWakeLock();
+    discoverAndConnect();
+  })();
+  </script>
+</body>
+</html>

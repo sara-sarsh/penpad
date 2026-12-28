@@ -1,0 +1,10 @@
+{
+  "name": "PenPad",
+  "short_name": "PenPad",
+  "description": "Turn your iPad and stylus into a dedicated drawing & writing tablet for Mac",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#0f1117",
+  "theme_color": "#0f1117"
+}
