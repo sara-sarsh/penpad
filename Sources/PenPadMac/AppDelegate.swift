@@ -1,5 +1,6 @@
 import AppKit
 import CoreImage
+import Network
 
 private final class FlippedView: NSView {
     override var isFlipped: Bool { true }
@@ -14,7 +15,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var injector: InputInjector!
     private var server: PenPadServer!
     private var activityToken: NSObjectProtocol?
+    private var idlePowerTimer: Timer?
     private var trustTimer: Timer?
+    private var pathMonitor: NWPathMonitor?
+    private let pathQueue = DispatchQueue(label: "com.sara.penpad.path", qos: .utility)
 
     private var interfaces: [NetworkInterfaceAddress] = []
     private var selectedIP: String = "127.0.0.1"
@@ -68,11 +72,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
 
-        activityToken = ProcessInfo.processInfo.beginActivity(
-            options: [.userInitiated, .latencyCritical],
-            reason: "PenPad real-time stylus input"
-        )
-
         borderWindow = RegionBorderWindow()
 
         let initialScreen = primaryCocoaScreen()
@@ -82,6 +81,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         injector = InputInjector(activeRegion: initialCG)
         injector.onTelemetryUpdate = { [weak self] count, summary in
             self?.updateTelemetryUI(count: count, summary: summary)
+        }
+        injector.onInputActivity = { [weak self] in
+            self?.activateHighPerfWindow()
         }
 
         server = PenPadServer(httpPort: httpPort, wsPort: wsPort, injector: injector, initialRegion: initialCG)
@@ -101,15 +103,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         updateTelemetryUI(count: 0, summary: "—")
 
         server.start()
+        startNetworkMonitor()
 
         // Prompt accessibility gently if not yet trusted
         if !InputInjector.isAccessibilityTrusted(prompt: false) {
             _ = InputInjector.isAccessibilityTrusted(prompt: true)
-        }
-
-        trustTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
-            self?.updateTrustUI()
-            self?.refreshInterfaces(force: false)
         }
 
         NotificationCenter.default.addObserver(
@@ -123,11 +121,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        trustTimer?.invalidate()
+        stopTrustTimer()
+        releaseHighPerfWindow()
+        pathMonitor?.cancel()
+        pathMonitor = nil
         server?.stop()
-        if let token = activityToken {
-            ProcessInfo.processInfo.endActivity(token)
-        }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -136,8 +134,65 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
+        stopTrustTimer()
         sender.orderOut(nil)
         return false
+    }
+
+    // MARK: - Demand-Driven Power & Network Monitoring
+
+    private func activateHighPerfWindow() {
+        guard !isPaused && clientCount > 0 else { return }
+        if activityToken == nil {
+            activityToken = ProcessInfo.processInfo.beginActivity(
+                options: [.userInitiated, .latencyCritical],
+                reason: "PenPad active stylus input"
+            )
+            updateTelemetryUI(count: lastEventCount, summary: lastEventSummary)
+        }
+        idlePowerTimer?.invalidate()
+        idlePowerTimer = Timer.scheduledTimer(withTimeInterval: 10.0, repeats: false) { [weak self] _ in
+            self?.releaseHighPerfWindow()
+        }
+    }
+
+    private func releaseHighPerfWindow() {
+        idlePowerTimer?.invalidate()
+        idlePowerTimer = nil
+        if let token = activityToken {
+            ProcessInfo.processInfo.endActivity(token)
+            activityToken = nil
+            updateTelemetryUI(count: lastEventCount, summary: lastEventSummary)
+        }
+    }
+
+    private func startNetworkMonitor() {
+        let monitor = NWPathMonitor()
+        monitor.pathUpdateHandler = { [weak self] _ in
+            DispatchQueue.main.async {
+                self?.refreshInterfaces(force: false)
+            }
+        }
+        monitor.start(queue: pathQueue)
+        pathMonitor = monitor
+    }
+
+    private func updateTrustTimerState() {
+        let trusted = InputInjector.isAccessibilityTrusted(prompt: false)
+        if !trusted && controlWindow.isVisible {
+            if trustTimer == nil {
+                trustTimer = Timer.scheduledTimer(withTimeInterval: 2.5, repeats: true) { [weak self] _ in
+                    self?.updateTrustUI()
+                }
+            }
+        } else {
+            stopTrustTimer()
+        }
+    }
+
+    private func stopTrustTimer() {
+        trustTimer?.invalidate()
+        trustTimer = nil
     }
 
     // MARK: - Screen Helpers
@@ -449,6 +504,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     @objc private func showControlWindow() {
         controlWindow.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+        updateTrustUI()
+        updateTrustTimerState()
     }
 
     @objc private func openAccessibilitySettings() {
@@ -573,6 +630,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         isPaused.toggle()
         injector.isPaused = isPaused
         if isPaused {
+            releaseHighPerfWindow()
             pauseButton.title = L10n.resumeBtn
             menuPauseItem.title = L10n.menuResume
             statusDotView.layer?.backgroundColor = NSColor.systemYellow.cgColor
@@ -699,6 +757,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if trusted {
             accessLabel.textColor = NSColor.systemGreen
             accessLabel.stringValue = L10n.accessActive
+            stopTrustTimer()
         } else {
             accessLabel.textColor = NSColor.systemOrange
             accessLabel.stringValue = L10n.accessInactive
@@ -708,15 +767,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func updateTelemetryUI(count: Int, summary: String) {
         lastEventCount = count
         lastEventSummary = summary
+        let powerTag = activityToken != nil ? L10n.powerActive : L10n.powerIdle
         if summary == "—" {
-            telemetryLabel.stringValue = L10n.telemetryEmpty
+            telemetryLabel.stringValue = "\(L10n.telemetryEmpty)  •  \(powerTag)"
         } else {
-            telemetryLabel.stringValue = L10n.telemetryCount(count, summary: summary)
+            telemetryLabel.stringValue = "\(L10n.telemetryCount(count, summary: summary))  •  \(powerTag)"
         }
     }
 
     private func updateConnectionState(count: Int) {
         clientCount = count
+        if count == 0 {
+            releaseHighPerfWindow()
+        }
         if isPaused { return }
         if count > 0 {
             statusDotView.layer?.backgroundColor = NSColor.systemGreen.cgColor
