@@ -3,6 +3,14 @@
 All notable changes to **PenPad** are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.1.1] - 2026-12-29
+
+### Added
+- **Automated Release CD (`.github/workflows/release.yml`):** Builds, tests, packages `PenPad-<tag>-macOS.zip` + `SHA256SUMS.txt`, and publishes assets to GitHub Releases on `v*` tags (and manual dispatch).
+- **CI Build Artifacts (`.github/workflows/ci.yml`):** Added concurrency cancellation, `codesign --verify`, and downloadable `PenPad-macOS.zip` artifacts.
+- **macOS Installer (`install.sh`):** One-command build, signature verification, clean `ditto` install to `/Applications/PenPad.app`, and launch.
+- **Technical Specification (`SPEC.md`):** Documented current baseline plus detailed **v2.0 Bilingual Persian & English Handwriting-to-Text (Scribble directly into Mac text fields)** roadmap.
+
 ## [1.1.0] - 2026-12-29
 
 ### Added
