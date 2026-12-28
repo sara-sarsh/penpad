@@ -142,6 +142,21 @@ enum CoordinateTests {
             exit(1)
         }
 
+        // 8. Battery-aware detailed telemetry window
+        assertEqual(injector.isDetailedTelemetryActive, true, "telemetryJSON activates detailed telemetry window")
+        injector.enableDetailedTelemetry(for: 0.0)
+        assertEqual(injector.isDetailedTelemetryActive, false, "enableDetailedTelemetry(for: 0) disables detailed mode")
+
+        // 9. Localization (EN/FA switching)
+        let savedLang = AppLanguage.current
+        AppLanguage.current = .en
+        assertEqual(L10n.pauseBtn, "Pause", "EN pause label")
+        assertEqual(AppLanguage.current.isRTL, false, "EN is LTR")
+        AppLanguage.current = .fa
+        assertEqual(L10n.pauseBtn, "توقف موقت", "FA pause label")
+        assertEqual(AppLanguage.current.isRTL, true, "FA is RTL")
+        AppLanguage.current = savedLang
+
         print("ALL CoordinateTests PASSED (100%)")
     }
 }
