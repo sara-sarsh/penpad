@@ -78,17 +78,16 @@ flowchart LR
 
 ## Quick Start
 
-### 1. Build & launch on macOS (13+)
+### 1. Build & install on macOS (13+)
 
 ```bash
 git clone https://github.com/sara-sarsh/penpad.git
 cd penpad
-chmod +x build.sh
-./build.sh
-open PenPad.app
+chmod +x install.sh
+./install.sh
 ```
 
-*(Requires Xcode Command Line Tools / `swiftc`. Zero external Swift or npm dependencies.)*
+*(Installs `PenPad.app` cleanly to `/Applications/PenPad.app`, verifies code signature, and launches it. Or run `./build.sh` to build locally without installing. Requires Xcode Command Line Tools / `swiftc`; zero external dependencies.)*
 
 ### 2. Grant Accessibility permission (once)
 
@@ -146,11 +145,13 @@ swiftc -swift-version 5 Sources/PenPadMac/Localization.swift Sources/PenPadMac/I
 
 ---
 
-## For AI Agents & Contributors
+## For AI Agents, Roadmap & Contributors
 
+- [`SPEC.md`](SPEC.md) — system specification & **v2.0 Roadmap** (bilingual Persian & English handwriting-to-text / Scribble directly into focused Mac text fields).
 - [`llms.txt`](llms.txt) — concise machine-readable project index for LLMs and discovery agents.
 - [`AGENTS.md`](AGENTS.md) — build rules, architecture invariants (preserving Accessibility trust), wire protocol, and Git workflow conventions for coding agents.
 - [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`CHANGELOG.md`](CHANGELOG.md)
+- **CI/CD:** [`.github/workflows/ci.yml`](.github/workflows/ci.yml) (build, tests, downloadable artifact) · [`.github/workflows/release.yml`](.github/workflows/release.yml) (automated GitHub Release packaging & SHA256 checksums on `v*` tags)
 
 ---
 
