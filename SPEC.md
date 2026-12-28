@@ -1,6 +1,6 @@
 # PenPad Technical Specification (`SPEC.md`)
 
-**Status:** Active (Baseline `v1.1.x` implemented · Roadmap `v2.0` planned)  
+**Status:** Active (`v1.2.0` — Initial Persian & English Scribble Mode live via Apple Vision; enhanced HTR/gestures on `v2.0` roadmap)  
 **Repository:** `https://github.com/sara-sarsh/penpad`  
 **License:** MIT
 

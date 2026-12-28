@@ -115,6 +115,13 @@ Go to **System Settings → Privacy & Security → Accessibility** and enable **
 - **Thumb `✏️ Drag` button:** Hold with your opposite hand to drag/select immediately without double-tapping.
 - **Mode toggle (`🖱️ Cursor` ↔ `✏️ Write`):** Switch to direct continuous writing/drawing anytime; the thumb button automatically adapts to **✋ Hover**.
 
+### Persian & English Scribble Mode (`📝 Scribble`)
+- Tap **`📝 Scribble`** in the iPad sidebar to switch into offline handwriting-to-text mode.
+- Choose **`فارسی` (FA)**, **`EN`**, or **`Mixed`**, plus **`Auto 0.75s`** or **`Manual`** commit.
+- Hold the left-thumb **`🖱️ Cursor`** button to move onto and tap any editable Mac text field without leaving Scribble mode (a green badge shows when a text field is ready).
+- Write naturally — PenPad runs on-device Apple Vision OCR on your Mac with Persian normalization and types Unicode text directly into the focused Mac field. Use the editable preview bar to fix a character, resend, or delete the last typed word in 1 tap.
+- *(Optional power-user hook: set `PENPAD_VLM_MODEL` to a local Ollama vision model for even stronger cursive Persian handwriting recognition.)*
+
 ### Speed & Position Calibration (`⚙️ Setup`)
 - **Absolute (Tablet):** Direct aspect-locked mapping with **`100% / 75% / 60% (1:1) / 50%`** active Mac area presets and **`±20 px`** fine X/Y offset.
 - **Relative (Speed):** Smooth trackpad-style motion with **`0.4×–2.5×`** speed slider and **Linear / Smart** acceleration.
