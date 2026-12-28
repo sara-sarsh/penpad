@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+jobs:
+  build-and-test:
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build PenPad.app
+        run: |
+          chmod +x build.sh
+          ./build.sh
+
+      - name: Run Swift unit tests
+        run: |
+          swiftc -swift-version 5 \
+            Sources/PenPadMac/Localization.swift \
+            Sources/PenPadMac/InputInjector.swift \
+            Tests/CoordinateTests.swift \
+            -o /tmp/penpad_tests \
+            -framework CoreGraphics -framework ApplicationServices
+          /tmp/penpad_tests
+          rm -f /tmp/penpad_tests
+
+      - name: Validate Web manifest JSON
+        run: python3 -m json.tool Web/manifest.json > /dev/null
+
+      - name: Check Web/index.html JavaScript syntax
+        run: |
+          python3 - << 'PY'
+          import os, re, subprocess, tempfile
+          html = open("Web/index.html", encoding="utf-8").read()
+          match = re.search(r"<script>([\s\S]*?)</script>", html)
+          assert match, "No <script> block found in Web/index.html"
+          with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False, encoding="utf-8") as tf:
+              tf.write(match.group(1))
+              path = tf.name
+          res = subprocess.run(["node", "--check", path], capture_output=True, text=True)
+          os.unlink(path)
+          if res.returncode != 0:
+              raise SystemExit(res.stderr)
+          print("Web/index.html JS syntax check PASSED")
+          PY

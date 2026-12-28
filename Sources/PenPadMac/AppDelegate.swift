@@ -1,5 +1,6 @@
 import AppKit
 import CoreImage
+import Network
 
 private final class FlippedView: NSView {
     override var isFlipped: Bool { true }
@@ -14,7 +15,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var injector: InputInjector!
     private var server: PenPadServer!
     private var activityToken: NSObjectProtocol?
+    private var idlePowerTimer: Timer?
     private var trustTimer: Timer?
+    private var pathMonitor: NWPathMonitor?
+    private let pathQueue = DispatchQueue(label: "com.sara.penpad.path", qos: .utility)
 
     private var interfaces: [NetworkInterfaceAddress] = []
     private var selectedIP: String = "127.0.0.1"
@@ -27,32 +31,46 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var lastEventSummary: String = "—"
 
     // UI Controls
+    private var subtitleLabel: NSTextField!
+    private var langButton: NSButton!
     private var statusDotView: NSView!
     private var statusLabel: NSTextField!
     private var telemetryLabel: NSTextField!
     private var accessLabel: NSTextField!
     private var trustBanner: NSView!
+    private var trustText: NSTextField!
+    private var trustBtn: NSButton!
+    private var restartBannerBtn: NSButton!
+    private var qrHint: NSTextField!
     private var qrImageView: NSImageView!
     private var urlField: NSTextField!
+    private var copyBtn: NSButton!
     private var ipPopup: NSPopUpButton!
+    private var refreshBtn: NSButton!
+    private var regionTitle: NSTextField!
     private var screenPopup: NSPopUpButton!
+    private var selectBtn: NSButton!
+    private var fullBtn: NSButton!
     private var regionInfoLabel: NSTextField!
     private var borderCheckbox: NSButton!
+    private var testBtn: NSButton!
     private var pauseButton: NSButton!
+    private var quitBtn: NSButton!
     private var testFeedbackLabel: NSTextField!
     private var menuStatusItem: NSMenuItem!
+    private var menuOpenItem: NSMenuItem!
+    private var menuRegionItem: NSMenuItem!
+    private var menuTestItem: NSMenuItem!
     private var menuPauseItem: NSMenuItem!
+    private var menuLangItem: NSMenuItem!
+    private var menuRestartItem: NSMenuItem!
+    private var menuQuitItem: NSMenuItem!
 
     private let httpPort: UInt16 = 8765
     private let wsPort: UInt16 = 8766
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
-
-        activityToken = ProcessInfo.processInfo.beginActivity(
-            options: [.userInitiated, .latencyCritical],
-            reason: "PenPad real-time stylus input"
-        )
 
         borderWindow = RegionBorderWindow()
 
@@ -63,6 +81,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         injector = InputInjector(activeRegion: initialCG)
         injector.onTelemetryUpdate = { [weak self] count, summary in
             self?.updateTelemetryUI(count: count, summary: summary)
+        }
+        injector.onInputActivity = { [weak self] in
+            self?.activateHighPerfWindow()
         }
 
         server = PenPadServer(httpPort: httpPort, wsPort: wsPort, injector: injector, initialRegion: initialCG)
@@ -82,15 +103,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         updateTelemetryUI(count: 0, summary: "—")
 
         server.start()
+        startNetworkMonitor()
 
         // Prompt accessibility gently if not yet trusted
         if !InputInjector.isAccessibilityTrusted(prompt: false) {
             _ = InputInjector.isAccessibilityTrusted(prompt: true)
-        }
-
-        trustTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
-            self?.updateTrustUI()
-            self?.refreshInterfaces(force: false)
         }
 
         NotificationCenter.default.addObserver(
@@ -104,11 +121,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        trustTimer?.invalidate()
+        stopTrustTimer()
+        releaseHighPerfWindow()
+        pathMonitor?.cancel()
+        pathMonitor = nil
         server?.stop()
-        if let token = activityToken {
-            ProcessInfo.processInfo.endActivity(token)
-        }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -117,8 +134,65 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
+        stopTrustTimer()
         sender.orderOut(nil)
         return false
+    }
+
+    // MARK: - Demand-Driven Power & Network Monitoring
+
+    private func activateHighPerfWindow() {
+        guard !isPaused && clientCount > 0 else { return }
+        if activityToken == nil {
+            activityToken = ProcessInfo.processInfo.beginActivity(
+                options: [.userInitiated, .latencyCritical],
+                reason: "PenPad active stylus input"
+            )
+            updateTelemetryUI(count: lastEventCount, summary: lastEventSummary)
+        }
+        idlePowerTimer?.invalidate()
+        idlePowerTimer = Timer.scheduledTimer(withTimeInterval: 10.0, repeats: false) { [weak self] _ in
+            self?.releaseHighPerfWindow()
+        }
+    }
+
+    private func releaseHighPerfWindow() {
+        idlePowerTimer?.invalidate()
+        idlePowerTimer = nil
+        if let token = activityToken {
+            ProcessInfo.processInfo.endActivity(token)
+            activityToken = nil
+            updateTelemetryUI(count: lastEventCount, summary: lastEventSummary)
+        }
+    }
+
+    private func startNetworkMonitor() {
+        let monitor = NWPathMonitor()
+        monitor.pathUpdateHandler = { [weak self] _ in
+            DispatchQueue.main.async {
+                self?.refreshInterfaces(force: false)
+            }
+        }
+        monitor.start(queue: pathQueue)
+        pathMonitor = monitor
+    }
+
+    private func updateTrustTimerState() {
+        let trusted = InputInjector.isAccessibilityTrusted(prompt: false)
+        if !trusted && controlWindow.isVisible {
+            if trustTimer == nil {
+                trustTimer = Timer.scheduledTimer(withTimeInterval: 2.5, repeats: true) { [weak self] _ in
+                    self?.updateTrustUI()
+                }
+            }
+        } else {
+            stopTrustTimer()
+        }
+    }
+
+    private func stopTrustTimer() {
+        trustTimer?.invalidate()
+        trustTimer = nil
     }
 
     // MARK: - Screen Helpers
@@ -146,21 +220,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
 
         let menu = NSMenu()
-        menuStatusItem = NSMenuItem(title: "در انتظار اتصال آیپد...", action: nil, keyEquivalent: "")
+        menuStatusItem = NSMenuItem(title: L10n.menuWaiting, action: nil, keyEquivalent: "")
         menuStatusItem.isEnabled = false
         menu.addItem(menuStatusItem)
         menu.addItem(NSMenuItem.separator())
 
-        menu.addItem(withTitle: "باز کردن پنجره PenPad", action: #selector(showControlWindow), keyEquivalent: "")
-        menu.addItem(withTitle: "انتخاب کادر نوشتن روی مک", action: #selector(selectRegionClicked), keyEquivalent: "")
-        menu.addItem(withTitle: "تست حرکت موس", action: #selector(testCursorClicked), keyEquivalent: "")
-        menuPauseItem = NSMenuItem(title: "توقف موقت (Pause)", action: #selector(togglePauseClicked), keyEquivalent: "")
-        menuPauseItem.target = self
+        menuOpenItem = NSMenuItem(title: L10n.menuOpenWindow, action: #selector(showControlWindow), keyEquivalent: "")
+        menu.addItem(menuOpenItem)
+        menuRegionItem = NSMenuItem(title: L10n.menuSelectRegion, action: #selector(selectRegionClicked), keyEquivalent: "")
+        menu.addItem(menuRegionItem)
+        menuTestItem = NSMenuItem(title: L10n.menuTestCursor, action: #selector(testCursorClicked), keyEquivalent: "")
+        menu.addItem(menuTestItem)
+        menuPauseItem = NSMenuItem(title: L10n.menuPause, action: #selector(togglePauseClicked), keyEquivalent: "")
         menu.addItem(menuPauseItem)
 
         menu.addItem(NSMenuItem.separator())
-        menu.addItem(withTitle: "ریستارت PenPad", action: #selector(restartClicked), keyEquivalent: "")
-        menu.addItem(withTitle: "خروج از PenPad", action: #selector(quitClicked), keyEquivalent: "q")
+        menuLangItem = NSMenuItem(title: L10n.menuLangSwitch, action: #selector(toggleLanguageClicked), keyEquivalent: "")
+        menu.addItem(menuLangItem)
+        menuRestartItem = NSMenuItem(title: L10n.menuRestart, action: #selector(restartClicked), keyEquivalent: "")
+        menu.addItem(menuRestartItem)
+        menuQuitItem = NSMenuItem(title: L10n.menuQuit, action: #selector(quitClicked), keyEquivalent: "q")
+        menu.addItem(menuQuitItem)
 
         for item in menu.items where item.action != nil {
             item.target = self
@@ -179,7 +259,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             backing: .buffered,
             defer: false
         )
-        controlWindow.title = "PenPad — قلم نوری آیپد"
+        controlWindow.title = L10n.windowTitle
         controlWindow.delegate = self
         controlWindow.isReleasedWhenClosed = false
         controlWindow.appearance = NSAppearance(named: .darkAqua)
@@ -195,13 +275,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let titleLabel = NSTextField(labelWithString: "PenPad")
         titleLabel.font = NSFont.systemFont(ofSize: 22, weight: .bold)
         titleLabel.textColor = .white
-        titleLabel.frame = NSRect(x: 24, y: y, width: 160, height: 28)
+        titleLabel.frame = NSRect(x: 24, y: y, width: 110, height: 28)
         root.addSubview(titleLabel)
 
-        let subtitleLabel = NSTextField(labelWithString: "تبدیل آیپد به قلم نوری مک")
-        subtitleLabel.font = NSFont.systemFont(ofSize: 12.5, weight: .regular)
+        langButton = NSButton(title: L10n.langToggleButton, target: self, action: #selector(toggleLanguageClicked))
+        langButton.bezelStyle = .rounded
+        langButton.font = NSFont.systemFont(ofSize: 10.5, weight: .semibold)
+        langButton.frame = NSRect(x: 116, y: y + 3, width: 58, height: 22)
+        root.addSubview(langButton)
+
+        subtitleLabel = NSTextField(labelWithString: L10n.subtitle)
+        subtitleLabel.font = NSFont.systemFont(ofSize: 12, weight: .regular)
         subtitleLabel.textColor = NSColor(white: 0.68, alpha: 1.0)
-        subtitleLabel.frame = NSRect(x: 24, y: y + 27, width: 200, height: 18)
+        subtitleLabel.frame = NSRect(x: 24, y: y + 27, width: 210, height: 18)
         root.addSubview(subtitleLabel)
 
         // Live status pill
@@ -217,7 +303,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         statusDotView.layer?.backgroundColor = NSColor.systemOrange.cgColor
         statusPill.addSubview(statusDotView)
 
-        statusLabel = NSTextField(labelWithString: "در انتظار آیپد")
+        statusLabel = NSTextField(labelWithString: L10n.statusWaiting)
         statusLabel.font = NSFont.systemFont(ofSize: 11.5, weight: .medium)
         statusLabel.textColor = .white
         statusLabel.alignment = .right
@@ -233,14 +319,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         telemetryBar.layer?.cornerRadius = 8
         root.addSubview(telemetryBar)
 
-        telemetryLabel = NSTextField(labelWithString: "دریافتی از آیپد: 0 رویداد")
+        telemetryLabel = NSTextField(labelWithString: L10n.telemetryEmpty)
         telemetryLabel.font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium)
         telemetryLabel.textColor = NSColor(white: 0.80, alpha: 1.0)
         telemetryLabel.alignment = .right
         telemetryLabel.frame = NSRect(x: 172, y: 5, width: width - 224, height: 16)
         telemetryBar.addSubview(telemetryLabel)
 
-        accessLabel = NSTextField(labelWithString: "دسترسی موس: بررسی...")
+        accessLabel = NSTextField(labelWithString: L10n.accessInactive)
         accessLabel.font = NSFont.systemFont(ofSize: 11, weight: .semibold)
         accessLabel.textColor = NSColor.systemOrange
         accessLabel.alignment = .left
@@ -258,23 +344,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         trustBanner.layer?.cornerRadius = 12
         root.addSubview(trustBanner)
 
-        let trustText = NSTextField(wrappingLabelWithString: "دسترسی کنترل موس غیرفعال است. در Accessibility تیک PenPad را روشن کنید (یا بعد از آپدیت، مورد قبلی را با - حذف و دوباره اضافه کنید) و ریستارت بزنید.")
-        trustText.font = NSFont.systemFont(ofSize: 10.8, weight: .medium)
+        trustText = NSTextField(wrappingLabelWithString: L10n.trustBannerText)
+        trustText.font = NSFont.systemFont(ofSize: 10.6, weight: .medium)
         trustText.textColor = NSColor(calibratedRed: 1.0, green: 0.86, blue: 0.62, alpha: 1.0)
-        trustText.alignment = .right
+        trustText.alignment = AppLanguage.current.isRTL ? .right : .left
         trustText.frame = NSRect(x: 118, y: 8, width: width - 168, height: 62)
         trustBanner.addSubview(trustText)
 
-        let trustBtn = NSButton(title: "باز کردن تنظیمات", target: self, action: #selector(openAccessibilitySettings))
+        trustBtn = NSButton(title: L10n.openSettings, target: self, action: #selector(openAccessibilitySettings))
         trustBtn.bezelStyle = .rounded
         trustBtn.font = NSFont.systemFont(ofSize: 10.5, weight: .semibold)
-        trustBtn.frame = NSRect(x: 8, y: 10, width: 102, height: 26)
+        trustBtn.frame = NSRect(x: 8, y: 10, width: 104, height: 26)
         trustBanner.addSubview(trustBtn)
 
-        let restartBannerBtn = NSButton(title: "ریستارت PenPad", target: self, action: #selector(restartClicked))
+        restartBannerBtn = NSButton(title: L10n.restartPenPad, target: self, action: #selector(restartClicked))
         restartBannerBtn.bezelStyle = .rounded
         restartBannerBtn.font = NSFont.systemFont(ofSize: 10.5, weight: .semibold)
-        restartBannerBtn.frame = NSRect(x: 8, y: 40, width: 102, height: 26)
+        restartBannerBtn.frame = NSRect(x: 8, y: 40, width: 104, height: 26)
         trustBanner.addSubview(restartBannerBtn)
 
         y += 88
@@ -288,7 +374,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         qrCard.layer?.borderColor = NSColor(white: 1.0, alpha: 0.08).cgColor
         root.addSubview(qrCard)
 
-        let qrHint = NSTextField(labelWithString: "دوربین آیپد را روی QR کد بگیرید (روی یک Wi-Fi)")
+        qrHint = NSTextField(labelWithString: L10n.qrHint)
         qrHint.font = NSFont.systemFont(ofSize: 12, weight: .medium)
         qrHint.textColor = NSColor(white: 0.82, alpha: 1.0)
         qrHint.alignment = .center
@@ -318,7 +404,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         urlField.frame = NSRect(x: 16, y: 209, width: width - 134, height: 24)
         qrCard.addSubview(urlField)
 
-        let copyBtn = NSButton(title: "کپی", target: self, action: #selector(copyURLClicked))
+        copyBtn = NSButton(title: L10n.copy, target: self, action: #selector(copyURLClicked))
         copyBtn.bezelStyle = .rounded
         copyBtn.font = NSFont.systemFont(ofSize: 11.5, weight: .semibold)
         copyBtn.frame = NSRect(x: width - 110, y: 207, width: 54, height: 28)
@@ -330,10 +416,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         ipPopup.action = #selector(ipSelectionChanged)
         qrCard.addSubview(ipPopup)
 
-        let refreshBtn = NSButton(title: "↻", target: self, action: #selector(refreshIPClicked))
+        refreshBtn = NSButton(title: "↻", target: self, action: #selector(refreshIPClicked))
         refreshBtn.bezelStyle = .rounded
         refreshBtn.frame = NSRect(x: width - 110, y: 235, width: 54, height: 24)
-        refreshBtn.toolTip = "بروزرسانی IP"
+        refreshBtn.toolTip = L10n.refreshIPTooltip
         qrCard.addSubview(refreshBtn)
 
         y += 276
@@ -347,17 +433,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         regionCard.layer?.borderColor = NSColor(white: 1.0, alpha: 0.08).cgColor
         root.addSubview(regionCard)
 
-        let regionTitle = NSTextField(labelWithString: "محدوده نوشتن روی مک")
+        regionTitle = NSTextField(labelWithString: L10n.regionTitle)
         regionTitle.font = NSFont.systemFont(ofSize: 12.5, weight: .semibold)
         regionTitle.textColor = .white
-        regionTitle.alignment = .right
-        regionTitle.frame = NSRect(x: width - 200, y: 11, width: 144, height: 18)
+        regionTitle.alignment = AppLanguage.current.isRTL ? .right : .left
+        regionTitle.frame = NSRect(x: width - 210, y: 11, width: 154, height: 18)
         regionCard.addSubview(regionTitle)
 
         regionInfoLabel = NSTextField(labelWithString: "")
         regionInfoLabel.font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
         regionInfoLabel.textColor = NSColor(white: 0.65, alpha: 1.0)
-        regionInfoLabel.frame = NSRect(x: 16, y: 12, width: 170, height: 16)
+        regionInfoLabel.frame = NSRect(x: 16, y: 12, width: 165, height: 16)
         regionCard.addSubview(regionInfoLabel)
 
         screenPopup = NSPopUpButton(frame: NSRect(x: 14, y: 34, width: width - 68, height: 26), pullsDown: false)
@@ -365,19 +451,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         screenPopup.action = #selector(screenSelectionChanged)
         regionCard.addSubview(screenPopup)
 
-        let selectBtn = NSButton(title: "انتخاب کادر نوشتن روی مک", target: self, action: #selector(selectRegionClicked))
+        selectBtn = NSButton(title: L10n.regionSelectBtn, target: self, action: #selector(selectRegionClicked))
         selectBtn.bezelStyle = .rounded
         selectBtn.font = NSFont.systemFont(ofSize: 12, weight: .semibold)
         selectBtn.frame = NSRect(x: 14, y: 66, width: 210, height: 30)
         regionCard.addSubview(selectBtn)
 
-        let fullBtn = NSButton(title: "تمام صفحه", target: self, action: #selector(fullScreenRegionClicked))
+        fullBtn = NSButton(title: L10n.regionFullBtn, target: self, action: #selector(fullScreenRegionClicked))
         fullBtn.bezelStyle = .rounded
         fullBtn.font = NSFont.systemFont(ofSize: 12, weight: .medium)
         fullBtn.frame = NSRect(x: 232, y: 66, width: 104, height: 30)
         regionCard.addSubview(fullBtn)
 
-        borderCheckbox = NSButton(checkboxWithTitle: "نمایش کادر راهنما روی صفحه مک", target: self, action: #selector(toggleBorderClicked))
+        borderCheckbox = NSButton(checkboxWithTitle: L10n.borderCheckbox, target: self, action: #selector(toggleBorderClicked))
         borderCheckbox.font = NSFont.systemFont(ofSize: 12)
         borderCheckbox.frame = NSRect(x: 18, y: 103, width: width - 76, height: 22)
         regionCard.addSubview(borderCheckbox)
@@ -385,19 +471,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         y += 144
 
         // Bottom controls
-        let testBtn = NSButton(title: "تست حرکت موس", target: self, action: #selector(testCursorClicked))
+        testBtn = NSButton(title: L10n.testCursorBtn, target: self, action: #selector(testCursorClicked))
         testBtn.bezelStyle = .rounded
         testBtn.font = NSFont.systemFont(ofSize: 12, weight: .semibold)
         testBtn.frame = NSRect(x: 20, y: y, width: 118, height: 32)
         root.addSubview(testBtn)
 
-        pauseButton = NSButton(title: "توقف موقت", target: self, action: #selector(togglePauseClicked))
+        pauseButton = NSButton(title: L10n.pauseBtn, target: self, action: #selector(togglePauseClicked))
         pauseButton.bezelStyle = .rounded
         pauseButton.font = NSFont.systemFont(ofSize: 12, weight: .semibold)
         pauseButton.frame = NSRect(x: 144, y: y, width: 142, height: 32)
         root.addSubview(pauseButton)
 
-        let quitBtn = NSButton(title: "خروج", target: self, action: #selector(quitClicked))
+        quitBtn = NSButton(title: L10n.quitBtn, target: self, action: #selector(quitClicked))
         quitBtn.bezelStyle = .rounded
         quitBtn.font = NSFont.systemFont(ofSize: 12, weight: .medium)
         quitBtn.frame = NSRect(x: width - 96, y: y, width: 76, height: 32)
@@ -418,6 +504,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     @objc private func showControlWindow() {
         controlWindow.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+        updateTrustUI()
+        updateTrustTimerState()
     }
 
     @objc private func openAccessibilitySettings() {
@@ -427,12 +515,56 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
     }
 
+    @objc private func toggleLanguageClicked() {
+        AppLanguage.toggle()
+        applyLanguage()
+    }
+
+    private func applyLanguage() {
+        controlWindow.title = L10n.windowTitle
+        subtitleLabel.stringValue = L10n.subtitle
+        langButton.title = L10n.langToggleButton
+        trustText.stringValue = L10n.trustBannerText
+        trustText.alignment = AppLanguage.current.isRTL ? .right : .left
+        trustBtn.title = L10n.openSettings
+        restartBannerBtn.title = L10n.restartPenPad
+        qrHint.stringValue = L10n.qrHint
+        copyBtn.title = L10n.copy
+        refreshBtn.toolTip = L10n.refreshIPTooltip
+        regionTitle.stringValue = L10n.regionTitle
+        regionTitle.alignment = AppLanguage.current.isRTL ? .right : .left
+        selectBtn.title = L10n.regionSelectBtn
+        fullBtn.title = L10n.regionFullBtn
+        borderCheckbox.title = L10n.borderCheckbox
+        testBtn.title = L10n.testCursorBtn
+        pauseButton.title = isPaused ? L10n.resumeBtn : L10n.pauseBtn
+        quitBtn.title = L10n.quitBtn
+
+        menuOpenItem.title = L10n.menuOpenWindow
+        menuRegionItem.title = L10n.menuSelectRegion
+        menuTestItem.title = L10n.menuTestCursor
+        menuPauseItem.title = isPaused ? L10n.menuResume : L10n.menuPause
+        menuLangItem.title = L10n.menuLangSwitch
+        menuRestartItem.title = L10n.menuRestart
+        menuQuitItem.title = L10n.menuQuit
+
+        refreshScreens()
+        updateTrustUI()
+        updateRegionUI()
+        updateTelemetryUI(count: lastEventCount, summary: lastEventSummary)
+        updateConnectionState(count: clientCount)
+        if interfaces.isEmpty {
+            ipPopup.removeAllItems()
+            ipPopup.addItem(withTitle: L10n.noWifi)
+        }
+    }
+
     @objc private func copyURLClicked() {
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
         pasteboard.setString(urlField.stringValue, forType: .string)
         testFeedbackLabel.textColor = NSColor.systemCyan
-        testFeedbackLabel.stringValue = "آدرس کپی شد: \(urlField.stringValue)"
+        testFeedbackLabel.stringValue = L10n.copied(urlField.stringValue)
     }
 
     @objc private func refreshIPClicked() {
@@ -464,7 +596,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     @objc private func selectRegionClicked() {
         controlWindow.orderOut(nil)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in
-            self?.selectorController.beginSelection { [weak self] selectedRect in
+            self?.selectorController.beginSelection(instruction: L10n.regionSelectInstruction) { [weak self] selectedRect in
                 guard let self = self else { return }
                 if let rect = selectedRect {
                     self.isCustomRegion = true
@@ -487,10 +619,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         updateTrustUI()
         if trusted {
             testFeedbackLabel.textColor = NSColor.systemGreen
-            testFeedbackLabel.stringValue = "تست ارسال شد — اگر موس تکان خورد یعنی دسترسی مک کامل است."
+            testFeedbackLabel.stringValue = L10n.testFeedbackOK
         } else {
             testFeedbackLabel.textColor = NSColor.systemOrange
-            testFeedbackLabel.stringValue = "دسترسی Accessibility فعال نیست — تیک PenPad را روشن و ریستارت کنید."
+            testFeedbackLabel.stringValue = L10n.testFeedbackBlocked
         }
     }
 
@@ -498,13 +630,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         isPaused.toggle()
         injector.isPaused = isPaused
         if isPaused {
-            pauseButton.title = "ادامه نوشتن"
-            menuPauseItem.title = "ادامه نوشتن (Resume)"
+            releaseHighPerfWindow()
+            pauseButton.title = L10n.resumeBtn
+            menuPauseItem.title = L10n.menuResume
             statusDotView.layer?.backgroundColor = NSColor.systemYellow.cgColor
-            statusLabel.stringValue = "متوقف شده"
+            statusLabel.stringValue = L10n.statusPaused
         } else {
-            pauseButton.title = "توقف موقت"
-            menuPauseItem.title = "توقف موقت (Pause)"
+            pauseButton.title = L10n.pauseBtn
+            menuPauseItem.title = L10n.menuPause
             updateConnectionState(count: clientCount)
         }
     }
@@ -545,17 +678,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func updateRegionUI() {
         let w = Int(currentCocoaRegion.width.rounded())
         let h = Int(currentCocoaRegion.height.rounded())
-        let mode = isCustomRegion ? "کادر انتخابی" : "تمام صفحه"
+        let mode = isCustomRegion ? L10n.regionCustomTag : L10n.regionFullTag
         regionInfoLabel.stringValue = "\(w)×\(h)  •  \(mode)"
     }
 
     private func refreshScreens() {
+        let prevIdx = screenPopup.indexOfSelectedItem
         screenPopup.removeAllItems()
         for (i, screen) in NSScreen.screens.enumerated() {
             let w = Int(screen.frame.width.rounded())
             let h = Int(screen.frame.height.rounded())
             let name = screen.localizedName
-            screenPopup.addItem(withTitle: "نمایشگر \(i + 1): \(name) (\(w)×\(h))")
+            screenPopup.addItem(withTitle: L10n.screenItem(index: i + 1, name: name, w: w, h: h))
+        }
+        if prevIdx >= 0 && prevIdx < screenPopup.numberOfItems {
+            screenPopup.selectItem(at: prevIdx)
         }
     }
 
@@ -568,7 +705,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         ipPopup.removeAllItems()
         if interfaces.isEmpty {
             selectedIP = "127.0.0.1"
-            ipPopup.addItem(withTitle: "لوکال (127.0.0.1) — Wi-Fi وصل نیست")
+            ipPopup.addItem(withTitle: L10n.noWifi)
         } else {
             for iface in interfaces {
                 ipPopup.addItem(withTitle: "\(iface.name) — \(iface.address)")
@@ -619,43 +756,48 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         trustBanner.isHidden = trusted
         if trusted {
             accessLabel.textColor = NSColor.systemGreen
-            accessLabel.stringValue = "دسترسی موس: فعال ✓"
+            accessLabel.stringValue = L10n.accessActive
+            stopTrustTimer()
         } else {
             accessLabel.textColor = NSColor.systemOrange
-            accessLabel.stringValue = "دسترسی موس: غیرفعال ✕"
+            accessLabel.stringValue = L10n.accessInactive
         }
     }
 
     private func updateTelemetryUI(count: Int, summary: String) {
         lastEventCount = count
         lastEventSummary = summary
+        let powerTag = activityToken != nil ? L10n.powerActive : L10n.powerIdle
         if summary == "—" {
-            telemetryLabel.stringValue = "دریافتی از آیپد: 0 رویداد"
+            telemetryLabel.stringValue = "\(L10n.telemetryEmpty)  •  \(powerTag)"
         } else {
-            telemetryLabel.stringValue = "دریافتی: \(count) رویداد (\(summary))"
+            telemetryLabel.stringValue = "\(L10n.telemetryCount(count, summary: summary))  •  \(powerTag)"
         }
     }
 
     private func updateConnectionState(count: Int) {
         clientCount = count
+        if count == 0 {
+            releaseHighPerfWindow()
+        }
         if isPaused { return }
         if count > 0 {
             statusDotView.layer?.backgroundColor = NSColor.systemGreen.cgColor
-            statusLabel.stringValue = count == 1 ? "آیپد متصل است" : "\(count) دستگاه متصل"
-            menuStatusItem.title = "متصل (\(count) دستگاه)"
+            statusLabel.stringValue = L10n.statusConnected(count)
+            menuStatusItem.title = L10n.menuConnected(count)
         } else {
             statusDotView.layer?.backgroundColor = NSColor.systemOrange.cgColor
-            statusLabel.stringValue = "در انتظار آیپد"
-            menuStatusItem.title = "در انتظار اتصال آیپد..."
+            statusLabel.stringValue = L10n.statusWaiting
+            menuStatusItem.title = L10n.menuWaiting
         }
     }
 
     private func showErrorBanner(_ message: String) {
         let alert = NSAlert()
-        alert.messageText = "خطای سرور PenPad"
+        alert.messageText = L10n.serverErrorTitle
         alert.informativeText = message
         alert.alertStyle = .warning
-        alert.addButton(withTitle: "باشه")
+        alert.addButton(withTitle: L10n.ok)
         alert.runModal()
     }
 }
