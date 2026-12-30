@@ -4,10 +4,42 @@ import Darwin
 struct NetworkInterfaceAddress: Equatable {
     let name: String
     let address: String
+    let isUSB: Bool
+
+    var displayLabel: String {
+        if isUSB {
+            return "🔌 USB-C (\(name)) — \(address)"
+        }
+        if name == "en0" {
+            return "📶 Wi-Fi (\(name)) — \(address)"
+        }
+        return "\(name) — \(address)"
+    }
 }
 
 enum NetworkUtils {
     private static let priorityOrder = ["en0", "en1", "bridge100"]
+    private static let excludedPrefixes = ["utun", "ipsec", "ppp", "awdl", "llw", "anpi", "lo"]
+
+    static func isExcludedInterface(_ name: String) -> Bool {
+        return excludedPrefixes.contains { name.hasPrefix($0) }
+    }
+
+    static func isUSBCableCandidate(name: String, ip: String) -> Bool {
+        return name.hasPrefix("en") && name != "en0" && ip.hasPrefix("169.254.")
+    }
+
+    static func sortInterfaces(_ items: [NetworkInterfaceAddress]) -> [NetworkInterfaceAddress] {
+        return items.sorted { lhs, rhs in
+            if lhs.isUSB != rhs.isUSB {
+                return lhs.isUSB && !rhs.isUSB
+            }
+            let lIdx = priorityOrder.firstIndex(of: lhs.name) ?? priorityOrder.count
+            let rIdx = priorityOrder.firstIndex(of: rhs.name) ?? priorityOrder.count
+            if lIdx != rIdx { return lIdx < rIdx }
+            return lhs.name < rhs.name
+        }
+    }
 
     static func localIPv4Addresses() -> [NetworkInterfaceAddress] {
         var results: [NetworkInterfaceAddress] = []
@@ -22,24 +54,31 @@ enum NetworkUtils {
             let interface = current.pointee
             let flags = Int32(interface.ifa_flags)
             let isUp = (flags & IFF_UP) != 0
+            let isRunning = (flags & IFF_RUNNING) != 0
             let isLoopback = (flags & IFF_LOOPBACK) != 0
 
-            if isUp && !isLoopback, let addr = interface.ifa_addr, addr.pointee.sa_family == UInt8(AF_INET) {
+            if isUp && isRunning && !isLoopback, let addr = interface.ifa_addr, addr.pointee.sa_family == UInt8(AF_INET) {
                 let name = String(cString: interface.ifa_name)
-                var hostname = [CChar](repeating: 0, count: Int(NI_MAXHOST))
-                let res = getnameinfo(
-                    addr,
-                    socklen_t(addr.pointee.sa_len),
-                    &hostname,
-                    socklen_t(hostname.count),
-                    nil,
-                    0,
-                    NI_NUMERICHOST
-                )
-                if res == 0 {
-                    let ip = String(cString: hostname)
-                    if !ip.hasPrefix("169.254.") && ip != "0.0.0.0" {
-                        results.append(NetworkInterfaceAddress(name: name, address: ip))
+                if !isExcludedInterface(name) {
+                    var hostname = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+                    let res = getnameinfo(
+                        addr,
+                        socklen_t(addr.pointee.sa_len),
+                        &hostname,
+                        socklen_t(hostname.count),
+                        nil,
+                        0,
+                        NI_NUMERICHOST
+                    )
+                    if res == 0 {
+                        let ip = String(cString: hostname)
+                        if ip != "0.0.0.0" {
+                            let isUSB = isUSBCableCandidate(name: name, ip: ip)
+                            // Allow 169.254.x.x only on non-en0 en* interfaces (iPad USB-C Ethernet)
+                            if isUSB || !ip.hasPrefix("169.254.") {
+                                results.append(NetworkInterfaceAddress(name: name, address: ip, isUSB: isUSB))
+                            }
+                        }
                     }
                 }
             }
@@ -55,12 +94,7 @@ enum NetworkUtils {
             return true
         }
 
-        return unique.sorted { lhs, rhs in
-            let lIdx = priorityOrder.firstIndex(of: lhs.name) ?? priorityOrder.count
-            let rIdx = priorityOrder.firstIndex(of: rhs.name) ?? priorityOrder.count
-            if lIdx != rIdx { return lIdx < rIdx }
-            return lhs.name < rhs.name
-        }
+        return sortInterfaces(unique)
     }
 
     static func primaryIPv4() -> String {
