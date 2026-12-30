@@ -9,6 +9,7 @@ final class PenPadServer {
 
     var onClientCountChanged: ((Int) -> Void)?
     var onServerError: ((String) -> Void)?
+    var onRequestFullScreenRegion: (() -> Void)?
 
     private let netQueue = DispatchQueue(label: "com.sara.penpad.net", qos: .userInteractive)
     private let recognizer = HandwritingRecognizer()
@@ -33,6 +34,14 @@ final class PenPadServer {
     }
 
     private static func resolveWebRoot() -> URL {
+        // Optional developer override for live web tuning on installed /Applications/PenPad.app
+        if let envDir = ProcessInfo.processInfo.environment["PENPAD_WEB_DIR"]?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !envDir.isEmpty {
+            let envURL = URL(fileURLWithPath: envDir, isDirectory: true)
+            if FileManager.default.fileExists(atPath: envURL.appendingPathComponent("index.html").path) {
+                return envURL
+            }
+        }
         // Prefer sibling Web/ folder so live edits to Web/index.html take effect on refresh
         // without rebuilding/re-signing PenPad.app (preserving macOS Accessibility trust).
         let execRelative = Bundle.main.bundleURL
@@ -81,6 +90,19 @@ final class PenPadServer {
             let payload = self.makeConfigJSON(for: cgRect)
             for conn in self.wsClients.values {
                 self.sendText(payload, over: conn)
+            }
+        }
+    }
+
+    func broadcastFocusStatus() {
+        netQueue.async { [weak self] in
+            guard let self = self, !self.wsClients.isEmpty else { return }
+            let status = InputInjector.focusedFieldStatus()
+            let obj: [String: Any] = ["type": "focus", "editable": status.editable, "app": status.app]
+            guard let data = try? JSONSerialization.data(withJSONObject: obj, options: []),
+                  let str = String(data: data, encoding: .utf8) else { return }
+            for conn in self.wsClients.values {
+                self.sendText(str, over: conn)
             }
         }
     }
@@ -396,13 +418,24 @@ final class PenPadServer {
             injector.dispatch(cmd)
 
         case .scribbleWarmup:
-            recognizer.warmUp()
+            recognizer.warmUp { [weak self] state in
+                self?.sendJSON([
+                    "type": "scribble_status",
+                    "state": state
+                ], over: conn)
+            }
             sendFocusStatus(to: conn)
             injector.dispatch(cmd)
 
         case .checkFocus:
             sendFocusStatus(to: conn)
             injector.dispatch(cmd)
+
+        case .fullScreenRegion:
+            injector.dispatch(cmd)
+            DispatchQueue.main.async { [weak self] in
+                self?.onRequestFullScreenRegion?()
+            }
 
         case let .scribbleCommit(json):
             injector.dispatch(cmd)
@@ -419,12 +452,14 @@ final class PenPadServer {
             }
             recognizer.recognize(payload) { [weak self] result in
                 guard let self = self else { return }
-                if !result.text.isEmpty {
-                    self.injector.handleTypeText(result.text)
+                let appendSpace = (payload.autoSpace == true) && !result.text.isEmpty
+                let typedText = appendSpace ? (result.text + " ") : result.text
+                if !typedText.isEmpty {
+                    self.injector.handleTypeText(typedText)
                 }
                 self.sendJSON([
                     "type": "scribble_result",
-                    "text": result.text,
+                    "text": typedText,
                     "raw": result.raw,
                     "ms": result.elapsedMs,
                     "engine": result.engine

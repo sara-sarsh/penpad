@@ -187,13 +187,32 @@ enum CoordinateTests {
             strokes: [
                 [[0.2, 0.4], [0.25, 0.5], [0.35, 0.48]],
                 [[0.28, 0.36]] // single-point dot
-            ]
+            ],
+            autoSpace: true
         )
         let rendered = HandwritingRecognizer.renderStrokesToCGImage(testPayload)
         assertTrue(rendered != nil, "renderStrokesToCGImage produces CGImage")
         if let cg = rendered {
             assertTrue(cg.width >= 320 && cg.height >= 180, "Rendered image meets minimum OCR dimensions")
         }
+
+        // 13. v1.2.1 fixes: fullscreen_region command, autoSpace JSON decode, USB-C priority
+        assertEqual(PenPadCommand.parse("cmd|fullscreen_region"), .fullScreenRegion, "Parse fullscreen_region")
+        let autoSpaceData = "{\"script\":\"fa\",\"w\":800,\"h\":400,\"autoSpace\":true,\"strokes\":[]}".data(using: .utf8)!
+        let decodedPayload = try? JSONDecoder().decode(ScribblePayload.self, from: autoSpaceData)
+        assertEqual(decodedPayload?.autoSpace, true, "ScribblePayload decodes autoSpace")
+
+        assertEqual(NetworkUtils.isUSBCableCandidate(name: "en8", ip: "169.254.93.253"), true, "en8 link-local detected as USB-C")
+        assertEqual(NetworkUtils.isUSBCableCandidate(name: "en0", ip: "169.254.1.2"), false, "en0 link-local is NOT USB-C")
+        assertEqual(NetworkUtils.isExcludedInterface("utun4"), true, "VPN utun interface excluded")
+        let unsorted = [
+            NetworkInterfaceAddress(name: "bridge100", address: "192.168.64.1", isUSB: false),
+            NetworkInterfaceAddress(name: "en0", address: "172.17.72.181", isUSB: false),
+            NetworkInterfaceAddress(name: "en8", address: "169.254.93.253", isUSB: true)
+        ]
+        let sorted = NetworkUtils.sortInterfaces(unsorted)
+        assertEqual(sorted.first?.name, "en8", "USB-C interface sorted first ahead of Wi-Fi")
+        assertEqual(sorted[1].name, "en0", "Wi-Fi sorted second")
 
         print("ALL CoordinateTests PASSED (100%)")
     }

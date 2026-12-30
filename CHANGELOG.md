@@ -3,6 +3,21 @@
 All notable changes to **PenPad** are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.2.1] - 2026-12-30
+
+### Fixed
+- **USB-C iPad Cable Auto-Detection (`BUG-10`):** `NetworkUtils.swift` now detects and prioritizes active non-`en0` `en*` link-local (`169.254.x.x`) USB-C Ethernet interfaces, excludes VPN `utun*` interfaces, auto-switches the QR code when plugged in, and shows a VPN bypass hint.
+- **Scribble Cursor Hold (`BUG-01`):** Holding `🖱️ Cursor` in Scribble mode now always hovers cleanly and supports instant single-tap clicking + post-click `focus_check`.
+- **Full-Size Scribble Pad (`BUG-02`):** Decoupled Scribble canvas size from narrow Mac regions and added a 1-tap `🖥️ Full` button (`cmd|fullscreen_region`).
+- **Warmup, Non-Blocking Typing & Countdown (`BUG-03`):** Moved `handleTypeText`/`handleDeleteChars` onto a dedicated serial keyboard queue (`com.sara.penpad.kbd`), added `scribble_status` (`warming`/`ready`) feedback, tightened auto-commit to `600 ms`, and added a visual countdown bar.
+- **Hover Lag & Hardware Hover Leak (`BUG-04`):** Hover now transmits only the latest coalesced point per frame, blocked pen hardware-hover during Scribble mode, shortened tap wait (`240 ms` → `175 ms`), and extended active App Nap window (`10 s` → `25 s`, waking on connect).
+- **Auto-Space & Stroke Scaling (`BUG-05`):** Added `Auto ␣` toggle in `#scribbleBar` and improved aspect-aware stroke thickness for wide/short cursive lines.
+- **Scribble Layout Overlap (`BUG-06`):** Converted `#stage` to a flex column with `#padWrap` so `#scribbleUI` never covers `#padFrame` or `#modeHud`.
+- **Live Focus Updates (`BUG-07`):** Added `NSWorkspace.didActivateApplicationNotification` focus broadcasts + clickable focus badge.
+- **Sidebar Clear Bug (`BUG-08`):** `🧹 Clear` now calls `clearScribblePad()` and cancels the pending timer when in Scribble mode.
+- **Dev Web Hot-Reload (`BUG-09`):** Added optional `PENPAD_WEB_DIR` override in `Server.swift`.
+- **CI/CD Runner Resilience:** Added fast `ubuntu-latest` `Web CI` workflow, switched macOS CI & Release CD to `macos-14` with `timeout-minutes: 30`, and added `paths-ignore` for docs-only commits.
+
 ## [1.2.0] - 2026-12-29
 
 ### Added

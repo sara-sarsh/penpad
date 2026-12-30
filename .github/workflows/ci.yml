@@ -3,8 +3,18 @@ name: CI
 on:
   push:
     branches: [main, develop]
+    paths-ignore:
+      - "**.md"
+      - "llms.txt"
+      - "LICENSE"
+      - ".github/FUNDING.yml"
   pull_request:
     branches: [main, develop]
+    paths-ignore:
+      - "**.md"
+      - "llms.txt"
+      - "LICENSE"
+      - ".github/FUNDING.yml"
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -12,7 +22,8 @@ concurrency:
 
 jobs:
   build-and-test:
-    runs-on: macos-latest
+    runs-on: macos-14
+    timeout-minutes: 30
 
     steps:
       - name: Checkout repository
@@ -30,6 +41,7 @@ jobs:
         run: |
           swiftc -swift-version 5 \
             Sources/PenPadMac/Localization.swift \
+            Sources/PenPadMac/NetworkUtils.swift \
             Sources/PenPadMac/HandwritingRecognizer.swift \
             Sources/PenPadMac/InputInjector.swift \
             Tests/CoordinateTests.swift \

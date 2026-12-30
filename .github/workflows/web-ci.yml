@@ -1,0 +1,58 @@
+name: Web CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+concurrency:
+  group: web-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Validate Web manifest JSON
+        run: python3 -m json.tool Web/manifest.json > /dev/null
+
+      - name: Check Web/index.html JavaScript syntax
+        run: |
+          python3 - << 'PY'
+          import os, re, subprocess, tempfile
+          html = open("Web/index.html", encoding="utf-8").read()
+          match = re.search(r"<script>([\s\S]*?)</script>", html)
+          assert match, "No <script> block found in Web/index.html"
+          with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False, encoding="utf-8") as tf:
+              tf.write(match.group(1))
+              path = tf.name
+          res = subprocess.run(["node", "--check", path], capture_output=True, text=True)
+          os.unlink(path)
+          if res.returncode != 0:
+              raise SystemExit(res.stderr)
+          print("Web/index.html JS syntax check PASSED")
+          PY
+
+      - name: Validate shell scripts
+        run: |
+          bash -n build.sh
+          bash -n install.sh
+          echo "Shell scripts OK"
+
+      - name: Verify required docs exist
+        run: |
+          for f in README.md README.fa.md SPEC.md INSPECT.md llms.txt AGENTS.md LICENSE; do
+            test -s "$f" || (echo "Missing or empty: $f" && exit 1)
+          done
+          echo "Docs check PASSED"
