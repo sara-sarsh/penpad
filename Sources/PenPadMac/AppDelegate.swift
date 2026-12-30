@@ -93,6 +93,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         server.onServerError = { [weak self] msg in
             self?.showErrorBanner(msg)
         }
+        server.onRequestFullScreenRegion = { [weak self] in
+            self?.fullScreenRegionClicked()
+        }
 
         setupStatusItem()
         setupControlWindow()
@@ -116,8 +119,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             name: NSApplication.didChangeScreenParametersNotification,
             object: nil
         )
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self,
+            selector: #selector(activeAppDidChange),
+            name: NSWorkspace.didActivateApplicationNotification,
+            object: nil
+        )
 
         showControlWindow()
+    }
+
+    @objc private func activeAppDidChange() {
+        if clientCount > 0 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { [weak self] in
+                self?.server.broadcastFocusStatus()
+            }
+        }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -151,7 +168,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             updateTelemetryUI(count: lastEventCount, summary: lastEventSummary)
         }
         idlePowerTimer?.invalidate()
-        idlePowerTimer = Timer.scheduledTimer(withTimeInterval: 10.0, repeats: false) { [weak self] _ in
+        idlePowerTimer = Timer.scheduledTimer(withTimeInterval: 25.0, repeats: false) { [weak self] _ in
             self?.releaseHighPerfWindow()
         }
     }
@@ -697,20 +714,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     private func refreshInterfaces(force: Bool) {
+        let prevHadUSB = interfaces.contains(where: { $0.isUSB })
         let latest = NetworkUtils.localIPv4Addresses()
         if !force && latest == interfaces {
             return
         }
         interfaces = latest
+        let nowHasUSB = interfaces.contains(where: { $0.isUSB })
         ipPopup.removeAllItems()
         if interfaces.isEmpty {
             selectedIP = "127.0.0.1"
             ipPopup.addItem(withTitle: L10n.noWifi)
         } else {
             for iface in interfaces {
-                ipPopup.addItem(withTitle: "\(iface.name) — \(iface.address)")
+                ipPopup.addItem(withTitle: iface.displayLabel)
             }
-            if !interfaces.contains(where: { $0.address == selectedIP }) {
+            // Auto-switch to USB-C as soon as an iPad cable interface appears
+            if !prevHadUSB && nowHasUSB, let usb = interfaces.first(where: { $0.isUSB }) {
+                selectedIP = usb.address
+            } else if !interfaces.contains(where: { $0.address == selectedIP }) {
                 selectedIP = interfaces[0].address
             }
             if let idx = interfaces.firstIndex(where: { $0.address == selectedIP }) {
@@ -724,6 +746,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let url = "http://\(selectedIP):\(httpPort)"
         urlField.stringValue = url
         qrImageView.image = makeQRCode(for: url, size: 300)
+        let isUSBSelected = interfaces.first(where: { $0.address == selectedIP })?.isUSB == true
+        qrHint.stringValue = isUSBSelected ? L10n.qrHintUSB : L10n.qrHint
     }
 
     private func makeQRCode(for text: String, size: CGFloat) -> NSImage? {
@@ -776,9 +800,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     private func updateConnectionState(count: Int) {
+        let prev = clientCount
         clientCount = count
         if count == 0 {
             releaseHighPerfWindow()
+        } else if prev == 0 && !isPaused {
+            activateHighPerfWindow()
         }
         if isPaused { return }
         if count > 0 {

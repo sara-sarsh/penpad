@@ -74,6 +74,7 @@ enum L10n {
     static var restartPenPad: String { s(en: "Restart PenPad", fa: "ریستارت PenPad") }
 
     static var qrHint: String { s(en: "Scan QR code with iPad camera (same Wi-Fi)", fa: "دوربین آیپد را روی QR کد بگیرید (روی یک Wi-Fi)") }
+    static var qrHintUSB: String { s(en: "🔌 USB-C detected! If VPN is ON, bypass 169.254.0.0/16", fa: "🔌 کابل USB-C شناسایی شد! اگر VPN روشن است 169.254.0.0/16 را Direct کنید") }
     static var copy: String { s(en: "Copy", fa: "کپی") }
     static func copied(_ url: String) -> String { s(en: "Copied: \(url)", fa: "آدرس کپی شد: \(url)") }
     static var refreshIPTooltip: String { s(en: "Refresh local IP", fa: "بروزرسانی IP") }

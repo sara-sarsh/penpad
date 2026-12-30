@@ -44,6 +44,7 @@ enum PenPadCommand: Equatable {
     case typeText(String)
     case deleteChars(Int)
     case checkFocus
+    case fullScreenRegion
     case scroll(dx: Double, dy: Double)
     case rightClick
     case ping
@@ -59,6 +60,7 @@ enum PenPadCommand: Equatable {
         if trimmed == "ru" { return .relUp(tIpadMs: nil) }
         if trimmed == "scribble_warmup" { return .scribbleWarmup }
         if trimmed == "focus_check" { return .checkFocus }
+        if trimmed == "cmd|fullscreen_region" { return .fullScreenRegion }
 
         if trimmed.hasPrefix("scribble|") {
             let json = String(trimmed.dropFirst("scribble|".count))
@@ -160,6 +162,7 @@ enum PenPadCommand: Equatable {
 
 final class InputInjector {
     private let stateLock = NSLock()
+    private let keyboardQueue = DispatchQueue(label: "com.sara.penpad.kbd", qos: .userInteractive)
     private let eventSource: CGEventSource? = {
         let source = CGEventSource(stateID: .hidSystemState)
         source?.localEventsSuppressionInterval = 0.0
@@ -629,6 +632,8 @@ final class InputInjector {
             handleDeleteChars(count)
         case .checkFocus:
             recordTelemetry("focus_check", isRealInput: false)
+        case .fullScreenRegion:
+            recordTelemetry("fullscreen_region", isRealInput: false)
         case let .scroll(dx, dy):
             recordTelemetry("scroll")
             handleScroll(dx: dx, dy: dy)
@@ -1007,14 +1012,18 @@ final class InputInjector {
 
         let safeCount = min(max(count, 0), 200)
         guard safeCount > 0 else { return }
-        for _ in 0..<safeCount {
-            guard let down = CGEvent(keyboardEventSource: eventSource, virtualKey: 51, keyDown: true),
-                  let up = CGEvent(keyboardEventSource: eventSource, virtualKey: 51, keyDown: false) else { break }
-            down.flags = []
-            up.flags = []
-            down.post(tap: .cghidEventTap)
-            up.post(tap: .cghidEventTap)
-            usleep(1200)
+        // Run off netQueue so usleep never blocks 120Hz mouse packets
+        keyboardQueue.async { [weak self] in
+            guard let self = self else { return }
+            for _ in 0..<safeCount {
+                guard let down = CGEvent(keyboardEventSource: self.eventSource, virtualKey: 51, keyDown: true),
+                      let up = CGEvent(keyboardEventSource: self.eventSource, virtualKey: 51, keyDown: false) else { break }
+                down.flags = []
+                up.flags = []
+                down.post(tap: .cghidEventTap)
+                up.post(tap: .cghidEventTap)
+                usleep(1200)
+            }
         }
     }
 
@@ -1025,21 +1034,25 @@ final class InputInjector {
 
         guard !text.isEmpty else { return }
         let utf16 = Array(text.utf16)
-        let chunkSize = 16
-        var idx = 0
-        while idx < utf16.count {
-            let end = min(idx + chunkSize, utf16.count)
-            var chunk = Array(utf16[idx..<end])
-            if let down = CGEvent(keyboardEventSource: eventSource, virtualKey: 0, keyDown: true),
-               let up = CGEvent(keyboardEventSource: eventSource, virtualKey: 0, keyDown: false) {
-                down.keyboardSetUnicodeString(stringLength: chunk.count, unicodeString: &chunk)
-                up.keyboardSetUnicodeString(stringLength: chunk.count, unicodeString: &chunk)
-                down.post(tap: .cghidEventTap)
-                up.post(tap: .cghidEventTap)
-            }
-            idx = end
-            if idx < utf16.count {
-                usleep(2000)
+        // Run off netQueue so usleep never blocks 120Hz mouse packets
+        keyboardQueue.async { [weak self] in
+            guard let self = self else { return }
+            let chunkSize = 16
+            var idx = 0
+            while idx < utf16.count {
+                let end = min(idx + chunkSize, utf16.count)
+                var chunk = Array(utf16[idx..<end])
+                if let down = CGEvent(keyboardEventSource: self.eventSource, virtualKey: 0, keyDown: true),
+                   let up = CGEvent(keyboardEventSource: self.eventSource, virtualKey: 0, keyDown: false) {
+                    down.keyboardSetUnicodeString(stringLength: chunk.count, unicodeString: &chunk)
+                    up.keyboardSetUnicodeString(stringLength: chunk.count, unicodeString: &chunk)
+                    down.post(tap: .cghidEventTap)
+                    up.post(tap: .cghidEventTap)
+                }
+                idx = end
+                if idx < utf16.count {
+                    usleep(2000)
+                }
             }
         }
     }
