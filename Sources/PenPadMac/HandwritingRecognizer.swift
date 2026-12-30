@@ -14,6 +14,7 @@ struct ScribblePayload: Decodable {
     let w: Double
     let h: Double
     let strokes: [[[Double]]]
+    let autoSpace: Bool?
 
     var parsedScript: ScribbleScript {
         return ScribbleScript(rawValue: script.lowercased()) ?? .fa
@@ -150,19 +151,24 @@ final class HandwritingRecognizer {
     private let queue = DispatchQueue(label: "com.sara.penpad.scribble", qos: .userInitiated)
     private let stateLock = NSLock()
     private var didWarmUp = false
+    private var isWarmingUp = false
 
-    func warmUp() {
+    func warmUp(onStateChanged: ((String) -> Void)? = nil) {
         stateLock.lock()
         if didWarmUp {
+            let warming = isWarmingUp
             stateLock.unlock()
+            onStateChanged?(warming ? "warming" : "ready")
             return
         }
         didWarmUp = true
+        isWarmingUp = true
         stateLock.unlock()
 
-        queue.async {
+        onStateChanged?("warming")
+        queue.async { [weak self] in
             let colorSpace = CGColorSpaceCreateDeviceRGB()
-            guard let ctx = CGContext(
+            if let ctx = CGContext(
                 data: nil,
                 width: 64,
                 height: 64,
@@ -170,16 +176,24 @@ final class HandwritingRecognizer {
                 bytesPerRow: 0,
                 space: colorSpace,
                 bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-            ) else { return }
-            ctx.setFillColor(red: 1, green: 1, blue: 1, alpha: 1)
-            ctx.fill(CGRect(x: 0, y: 0, width: 64, height: 64))
-            guard let cgImg = ctx.makeImage() else { return }
-            let req = VNRecognizeTextRequest()
-            req.recognitionLevel = .accurate
-            req.recognitionLanguages = ["ar-SA", "en-US"]
-            req.usesLanguageCorrection = false
-            let handler = VNImageRequestHandler(cgImage: cgImg, options: [:])
-            try? handler.perform([req])
+            ) {
+                ctx.setFillColor(red: 1, green: 1, blue: 1, alpha: 1)
+                ctx.fill(CGRect(x: 0, y: 0, width: 64, height: 64))
+                if let cgImg = ctx.makeImage() {
+                    let req = VNRecognizeTextRequest()
+                    req.recognitionLevel = .accurate
+                    req.recognitionLanguages = ["ar-SA", "en-US"]
+                    req.usesLanguageCorrection = false
+                    let handler = VNImageRequestHandler(cgImage: cgImg, options: [:])
+                    try? handler.perform([req])
+                }
+            }
+            if let self = self {
+                self.stateLock.lock()
+                self.isWarmingUp = false
+                self.stateLock.unlock()
+            }
+            onStateChanged?("ready")
         }
     }
 
@@ -254,7 +268,8 @@ final class HandwritingRecognizer {
             return CGPoint(x: x, y: CGFloat(canvasH) - yTop)
         }
 
-        let strokeWidth = max(4.5, min(9.5, contentH * 0.045))
+        let aspectBoost: CGFloat = (rawW / max(rawH, 1.0)) > 4.0 ? 1.25 : 1.0
+        let strokeWidth = max(5.5, min(10.0, contentH * 0.055 * aspectBoost))
         ctx.setStrokeColor(red: 0, green: 0, blue: 0, alpha: 1)
         ctx.setFillColor(red: 0, green: 0, blue: 0, alpha: 1)
         ctx.setLineWidth(strokeWidth)
