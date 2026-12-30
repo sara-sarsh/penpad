@@ -216,9 +216,22 @@
       min-width: 0;
       min-height: 0;
       display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      justify-content: flex-start;
+      background: radial-gradient(circle at center, #131722 0%, #0b0d12 100%);
+      overflow: hidden;
+      touch-action: none;
+    }
+
+    #padWrap {
+      position: relative;
+      flex: 1;
+      min-width: 0;
+      min-height: 0;
+      display: flex;
       align-items: center;
       justify-content: center;
-      background: radial-gradient(circle at center, #131722 0%, #0b0d12 100%);
       overflow: hidden;
       touch-action: none;
     }
@@ -243,19 +256,34 @@
       box-shadow: 0 16px 48px rgba(0, 0, 0, 0.55), 0 0 0 2.5px rgba(167, 139, 250, 0.95);
     }
 
-    /* Floating Scribble Bar */
+    /* Scribble Bar (flex header — never overlaps padFrame or modeHud) */
     #scribbleUI {
-      position: absolute;
-      top: 10px;
-      left: 50%;
-      transform: translateX(-50%);
+      position: relative;
       display: none;
       flex-direction: column;
       align-items: center;
       gap: 6px;
       z-index: 25;
-      max-width: calc(100% - 20px);
+      flex-shrink: 0;
+      padding: 8px 10px 4px;
       touch-action: none;
+    }
+
+    #scribbleCountdownTrack {
+      width: 100%;
+      height: 3px;
+      background: rgba(255, 255, 255, 0.08);
+      border-radius: 999px;
+      overflow: hidden;
+      margin-top: 2px;
+    }
+
+    #scribbleCountdownBar {
+      width: 0%;
+      height: 100%;
+      background: linear-gradient(90deg, #38bdf8, #a78bfa);
+      border-radius: 999px;
+      transition: none;
     }
 
     #scribbleUI.open {
@@ -263,6 +291,7 @@
     }
 
     .scribble-row {
+      position: relative;
       display: flex;
       flex-wrap: wrap;
       align-items: center;
@@ -623,26 +652,31 @@
           <button class="scr-pill" data-scr-script="auto" type="button" id="btnScrAuto">Mixed</button>
           <div class="scr-sep"></div>
           <button class="scr-pill" id="btnScrCommitMode" type="button">Auto</button>
+          <button class="scr-pill" id="btnScrAutoSpace" type="button">Auto ␣</button>
+          <button class="scr-pill" id="btnScrFullScreen" type="button">🖥️ Full</button>
           <button class="scr-pill primary" id="btnScrSend" type="button">✓ Send</button>
           <button class="scr-pill" id="btnScrSpace" type="button">␣</button>
           <button class="scr-pill" id="btnScrBack" type="button">⌫</button>
           <button class="scr-pill" id="btnScrEnter" type="button">↵</button>
           <button class="scr-pill" id="btnScrClear" type="button">🧹</button>
+          <div id="scribbleCountdownTrack"><div id="scribbleCountdownBar"></div></div>
         </div>
         <div class="scribble-row" id="scribblePreviewRow">
-          <span id="scribbleFocusBadge">Tap Mac field</span>
+          <button id="scribbleFocusBadge" type="button" style="border:none;cursor:pointer;">Tap Mac field</button>
           <input id="scribblePreviewInput" type="text" placeholder="..." dir="auto" />
           <button class="scr-pill" id="btnScrRetype" type="button">↻</button>
           <button class="scr-pill danger" id="btnScrUndoTyped" type="button">↩︎</button>
           <span id="scribbleStatusText"></span>
         </div>
       </div>
-      <div id="modeHud"></div>
-      <div id="debugStatus">Connecting...</div>
-      <div id="padFrame">
-        <canvas id="bgCanvas" class="layer"></canvas>
-        <canvas id="inkCanvas" class="layer"></canvas>
-        <canvas id="cursorCanvas" class="layer"></canvas>
+      <div id="padWrap">
+        <div id="modeHud"></div>
+        <div id="debugStatus">Connecting...</div>
+        <div id="padFrame">
+          <canvas id="bgCanvas" class="layer"></canvas>
+          <canvas id="inkCanvas" class="layer"></canvas>
+          <canvas id="cursorCanvas" class="layer"></canvas>
+        </div>
       </div>
     </main>
   </div>
@@ -861,8 +895,12 @@
         scribbleBtn: 'Scribble',
         cursorHold: 'Cursor',
         scrMixed: 'Mixed',
-        scrCommitAuto: 'Auto 0.75s',
+        scrCommitAuto: 'Auto 0.6s',
         scrCommitManual: 'Manual',
+        scrAutoSpace: 'Auto ␣',
+        scrFullRegion: '🖥️ Full',
+        scrWarming: '⏳ Warming...',
+        scrReady: '✓ Ready',
         scrSend: '✓ Send',
         scrFocusReady: '✓ Text field ready',
         scrFocusTap: 'Tap a Mac field',
@@ -947,8 +985,12 @@
         scribbleBtn: 'تایپ',
         cursorHold: 'اشاره‌گر',
         scrMixed: 'ترکیبی',
-        scrCommitAuto: 'خودکار ۰.۷۵ث',
+        scrCommitAuto: 'خودکار ۰.۶ث',
         scrCommitManual: 'دستی',
+        scrAutoSpace: '␣ خودکار',
+        scrFullRegion: '🖥️ تمام‌صفحه',
+        scrWarming: '⏳ آماده‌سازی...',
+        scrReady: '✓ آماده',
         scrSend: '✓ ارسال',
         scrFocusReady: '✓ فیلد متنی آماده',
         scrFocusTap: 'روی فیلد مک تپ کنید',
@@ -979,6 +1021,7 @@
       batterySaver: 'off',     // 'off' (120Hz) | 'on' (60Hz + 1x DPR)
       scribbleScript: 'fa',    // 'fa' | 'en' | 'auto'
       scribbleAutoCommit: 'auto', // 'auto' | 'manual'
+      scribbleAutoSpace: 'on', // 'on' | 'off'
       theme: 'ruled-dark',     // 'ruled-dark' | 'grid-dark' | 'paper-light' | 'black'
       sidebarSide: 'right'     // 'right' | 'left'
     };
@@ -1103,6 +1146,7 @@
     // -----------------------------
     const appEl = document.getElementById('app');
     const stageEl = document.getElementById('stage');
+    const padWrap = document.getElementById('padWrap');
     const padFrame = document.getElementById('padFrame');
     const bgCanvas = document.getElementById('bgCanvas');
     const inkCanvas = document.getElementById('inkCanvas');
@@ -1138,6 +1182,9 @@
     const scribbleUI = document.getElementById('scribbleUI');
     const btnScrAuto = document.getElementById('btnScrAuto');
     const btnScrCommitMode = document.getElementById('btnScrCommitMode');
+    const btnScrAutoSpace = document.getElementById('btnScrAutoSpace');
+    const btnScrFullScreen = document.getElementById('btnScrFullScreen');
+    const scribbleCountdownBar = document.getElementById('scribbleCountdownBar');
     const btnScrSend = document.getElementById('btnScrSend');
     const btnScrSpace = document.getElementById('btnScrSpace');
     const btnScrBack = document.getElementById('btnScrBack');
@@ -1352,6 +1399,12 @@
             } else if (msg.type === 'focus') {
               lastFocusState = { editable: !!msg.editable, app: msg.app || '' };
               updateScribbleFocusBadge();
+            } else if (msg.type === 'scribble_status') {
+              if (msg.state === 'warming') {
+                scribbleStatusText.textContent = t('scrWarming');
+              } else if (msg.state === 'ready') {
+                scribbleStatusText.textContent = t('scrReady');
+              }
             } else if (msg.type === 'scribble_result') {
               const txt = msg.text || '';
               scribblePreviewInput.value = txt;
@@ -1381,18 +1434,24 @@
     // Layout & Canvas Rendering
     // -----------------------------
     function resizePad() {
-      const stageRect = stageEl.getBoundingClientRect();
-      const availW = Math.max(120, stageRect.width - 20);
-      const availH = Math.max(120, stageRect.height - 20);
-      const targetRatio = macRegionW / Math.max(1, macRegionH);
-      const availRatio = availW / availH;
+      const containerRect = padWrap.getBoundingClientRect();
+      const availW = Math.max(120, containerRect.width - 20);
+      const availH = Math.max(120, containerRect.height - 20);
 
-      if (availRatio > targetRatio) {
-        padH = availH;
-        padW = availH * targetRatio;
-      } else {
+      // BUG-02 fix: in Scribble mode, use the entire comfortable pad area instead of shrinking to a narrow Mac text box!
+      if (scribbleMode) {
         padW = availW;
-        padH = availW / targetRatio;
+        padH = availH;
+      } else {
+        const targetRatio = macRegionW / Math.max(1, macRegionH);
+        const availRatio = availW / availH;
+        if (availRatio > targetRatio) {
+          padH = availH;
+          padW = availH * targetRatio;
+        } else {
+          padW = availW;
+          padH = availW / targetRatio;
+        }
       }
 
       padW = Math.floor(padW);
@@ -1652,9 +1711,13 @@
       };
     }
 
+    // BUG-01 fix: In Scribble mode, holding left-thumb Cursor button ALWAYS hovers (never drags!).
     // In 'pointer' mode (default): hover unless auxHeld (Drag button) OR tapDragEngaged (double-tap & drag).
     // In 'write' mode: draw unless auxHeld (Hover button).
     function effectiveHover() {
+      if (scribbleMode) {
+        return true;
+      }
       if (persistentMode === 'pointer') {
         return !(auxHeld || tapDragEngaged);
       }
@@ -1696,6 +1759,22 @@
         clearTimeout(scribbleTimer);
         scribbleTimer = null;
       }
+      if (scribbleCountdownBar) {
+        scribbleCountdownBar.style.transition = 'none';
+        scribbleCountdownBar.style.width = '0%';
+      }
+    }
+
+    function startScribbleCountdown(ms = 600) {
+      cancelScribbleTimer();
+      if (scribbleCountdownBar) {
+        scribbleCountdownBar.style.transition = 'none';
+        scribbleCountdownBar.style.width = '100%';
+        void scribbleCountdownBar.offsetWidth; // trigger reflow for smooth bar
+        scribbleCountdownBar.style.transition = `width ${ms}ms linear`;
+        scribbleCountdownBar.style.width = '0%';
+      }
+      scribbleTimer = setTimeout(commitScribble, ms);
     }
 
     function updateScribbleFocusBadge() {
@@ -1716,6 +1795,9 @@
       btnScrAuto.textContent = t('scrMixed');
       btnScrCommitMode.textContent = settings.scribbleAutoCommit === 'auto' ? t('scrCommitAuto') : t('scrCommitManual');
       btnScrCommitMode.classList.toggle('selected', settings.scribbleAutoCommit === 'auto');
+      btnScrAutoSpace.textContent = t('scrAutoSpace');
+      btnScrAutoSpace.classList.toggle('selected', settings.scribbleAutoSpace === 'on');
+      btnScrFullScreen.textContent = t('scrFullRegion');
       btnScrSend.textContent = t('scrSend');
       btnScrUndoTyped.textContent = t('scrUndoTyped');
       btnScrRetype.textContent = t('scrRetype');
@@ -1771,6 +1853,7 @@
         script: settings.scribbleScript,
         w: padW,
         h: padH,
+        autoSpace: settings.scribbleAutoSpace === 'on',
         strokes: rounded
       });
       send(`scribble|${payload}`);
@@ -1965,7 +2048,7 @@
       }
 
       if (e.pointerId !== activePointerId) {
-        if (e.pointerType === 'pen' && e.buttons === 0 && settings.mappingMode === 'absolute') {
+        if (!scribbleMode && e.pointerType === 'pen' && e.buttons === 0 && settings.mappingMode === 'absolute') {
           const raw = toNormalized(e.clientX, e.clientY);
           const t = e.timeStamp || performance.now();
           const mapped = applyAreaScaleAndOffset(raw.nx, raw.ny);
@@ -2044,7 +2127,9 @@
       }
       lastMoveSendMs = nowPerf;
       const events = (typeof e.getCoalescedEvents === 'function') ? e.getCoalescedEvents() : [e];
-      const list = (events && events.length > 0) ? events : [e];
+      const rawList = (events && events.length > 0) ? events : [e];
+      // BUG-04 fix: during hover, send only the latest coalesced point per frame to cut Wi-Fi/lag spikes
+      const list = (activePointerIsHover && settings.mappingMode === 'absolute') ? [rawList[rawList.length - 1]] : rawList;
       const batch = [];
       let lastPt = null;
       const prevStrokeLen = currentStroke ? currentStroke.points.length : 0;
@@ -2131,8 +2216,7 @@
         activePointerId = null;
         activePointerType = null;
         if (settings.scribbleAutoCommit === 'auto') {
-          cancelScribbleTimer();
-          scribbleTimer = setTimeout(commitScribble, 750);
+          startScribbleCountdown(600);
         }
         return;
       }
@@ -2144,7 +2228,10 @@
 
       if (settings.mappingMode === 'relative') {
         if (activePointerIsHover) {
-          if (persistentMode === 'pointer' && !auxHeld && elapsed < 200 && pointerMovedDist < 10) {
+          if (scribbleMode && auxHeld && elapsed < 220 && pointerMovedDist < 12) {
+            sendSingleClick(raw, raw, t);
+            setTimeout(() => send('focus_check'), 70);
+          } else if (persistentMode === 'pointer' && !auxHeld && elapsed < 200 && pointerMovedDist < 10) {
             lastTapUpTime = performance.now();
             lastTapClient = { x: e.clientX, y: e.clientY };
             lastTapNorm = raw;
@@ -2152,7 +2239,7 @@
             pendingTapTimer = setTimeout(() => {
               pendingTapTimer = null;
               sendSingleClick(raw, raw, t);
-            }, 240);
+            }, 175);
           }
         } else {
           send(`ru|${t.toFixed(1)}`);
@@ -2168,7 +2255,10 @@
         }
       } else {
         if (activePointerIsHover) {
-          if (persistentMode === 'pointer' && !auxHeld && elapsed < 200 && pointerMovedDist < 10) {
+          if (scribbleMode && auxHeld && elapsed < 220 && pointerMovedDist < 12) {
+            sendSingleClick(raw, raw, t);
+            setTimeout(() => send('focus_check'), 70);
+          } else if (persistentMode === 'pointer' && !auxHeld && elapsed < 200 && pointerMovedDist < 10) {
             lastTapUpTime = performance.now();
             lastTapClient = { x: e.clientX, y: e.clientY };
             lastTapNorm = raw;
@@ -2177,7 +2267,7 @@
             pendingTapTimer = setTimeout(() => {
               pendingTapTimer = null;
               sendSingleClick(tapPt, tapPt, t);
-            }, 240);
+            }, 175);
           }
         } else {
           const relRaw = lastSentAbsRaw || raw;
@@ -2356,6 +2446,7 @@
       }
       activePointerIsHover = effectiveHover();
       updateModeVisuals();
+      resizePad();
     });
 
     document.querySelectorAll('[data-scr-script]').forEach((btn) => {
@@ -2373,6 +2464,20 @@
       settings.scribbleAutoCommit = (settings.scribbleAutoCommit === 'auto') ? 'manual' : 'auto';
       saveSettings();
       updateScribbleBarUI();
+    });
+    btnScrAutoSpace.addEventListener('click', (e) => {
+      e.stopPropagation();
+      settings.scribbleAutoSpace = (settings.scribbleAutoSpace === 'on') ? 'off' : 'on';
+      saveSettings();
+      updateScribbleBarUI();
+    });
+    btnScrFullScreen.addEventListener('click', (e) => {
+      e.stopPropagation();
+      send('cmd|fullscreen_region');
+    });
+    scribbleFocusBadge.addEventListener('click', (e) => {
+      e.stopPropagation();
+      send('focus_check');
     });
 
     btnScrSend.addEventListener('click', (e) => { e.stopPropagation(); commitScribble(); });
@@ -2402,7 +2507,10 @@
     btnUndo.addEventListener('click', () => { send('cmd|undo'); showHud('↩️ Undo', 600); });
     btnRedo.addEventListener('click', () => { send('cmd|redo'); showHud('↪️ Redo', 600); });
     btnRightClick.addEventListener('click', () => { send('rc'); showHud(t('rightClickHud'), 600); });
-    btnClear.addEventListener('click', () => { clearInk(); showHud(t('clearHud'), 650); });
+    btnClear.addEventListener('click', () => {
+      if (scribbleMode) clearScribblePad(); else clearInk();
+      showHud(t('clearHud'), 650);
+    });
 
     btnShift.addEventListener('click', () => {
       shiftActive = !shiftActive;
@@ -2550,7 +2658,7 @@
     });
 
     btnClearFromSettings.addEventListener('click', () => {
-      clearInk();
+      if (scribbleMode) clearScribblePad(); else clearInk();
       settingsOverlay.classList.remove('open');
     });
 
