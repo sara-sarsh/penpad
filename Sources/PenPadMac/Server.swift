@@ -170,6 +170,13 @@ final class PenPadServer {
 
     // MARK: - HTTP Server
 
+    private func bonjourServiceName() -> String {
+        if let host = NetworkUtils.localBonjourHost()?.replacingOccurrences(of: ".local", with: ""), !host.isEmpty {
+            return "PenPad (\(host))"
+        }
+        return "PenPad"
+    }
+
     private func startHTTPListener() {
         guard let port = NWEndpoint.Port(rawValue: httpPort) else { return }
         let params = NWParameters.tcp
@@ -178,7 +185,7 @@ final class PenPadServer {
 
         do {
             let listener = try NWListener(using: params, on: port)
-            listener.service = NWListener.Service(name: "PenPad", type: "_http._tcp")
+            listener.service = NWListener.Service(name: bonjourServiceName(), type: "_http._tcp")
             listener.stateUpdateHandler = { [weak self] state in
                 if case .failed(let error) = state {
                     self?.reportError("HTTP server error: \(error.localizedDescription)")
@@ -380,7 +387,7 @@ final class PenPadServer {
 
         do {
             let listener = try NWListener(using: params, on: port)
-            listener.service = NWListener.Service(name: "PenPad", type: "_penpad._tcp")
+            listener.service = NWListener.Service(name: bonjourServiceName(), type: "_penpad._tcp")
             listener.stateUpdateHandler = { [weak self] state in
                 if case .failed(let error) = state {
                     self?.reportError("WebSocket server error: \(error.localizedDescription)")
