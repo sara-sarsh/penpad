@@ -47,15 +47,20 @@ cat > "${CONTENTS_DIR}/Info.plist" << 'EOF'
   <key>CFBundleIconFile</key>
   <string>AppIcon</string>
   <key>CFBundleShortVersionString</key>
-  <string>1.3.0</string>
+  <string>1.4.0</string>
   <key>CFBundleVersion</key>
-  <string>7</string>
+  <string>8</string>
   <key>LSMinimumSystemVersion</key>
   <string>13.0</string>
   <key>NSHighResolutionCapable</key>
   <true/>
   <key>NSLocalNetworkUsageDescription</key>
-  <string>PenPad uses your local Wi-Fi network to connect your iPad stylus to this Mac with low latency.</string>
+  <string>PenPad uses your local Wi-Fi and peer-to-peer connection to link your iPad stylus to this Mac with low latency.</string>
+  <key>NSBonjourServices</key>
+  <array>
+    <string>_http._tcp</string>
+    <string>_penpad._tcp</string>
+  </array>
 </dict>
 </plist>
 EOF

@@ -3,6 +3,15 @@
 All notable changes to **PenPad** are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.4.0] - 2027-01-01
+
+### Added
+- **Native iPadOS Companion App (`ios/PenPadiOS`) with True AWDL Peer-to-Peer Wi-Fi:** Zero-dependency SwiftUI + UIKit app using `NWBrowser` & `NWConnection` with `includePeerToPeer = true` over `_penpad._tcp`. Connects Mac and iPad directly like AirDrop — **no router, no shared Wi-Fi, no hotspot, and no cable required** — while supporting 120 Hz ProMotion coalesced touches, auto Apple Pencil vs capacitive palm rejection, live Mac cursor ring, Smart Mouse/Tablet mode, Note-Taking Quick Bar, and Persian/English Scribble.
+- **Automated Unsigned IPA CI/CD (`.github/workflows/ios-ci.yml`):** Builds and publishes `PenPadiOS-unsigned.ipa` (+ SHA256) on `macos-latest` for easy wireless **SideStore / AltStore / Sideloadly** sideloading without requiring Xcode on the user's Mac (also includes `ios/PenPadiOS.xcodeproj` for local Xcode builds).
+- **iOS Core Tests (`Tests/IOSCoreTests.swift`):** macOS-executable unit tests for `OneEuroFilter`, `ServerMessage`, Smart mapping math, and Scribble payload encoding.
+- **macOS `NSBonjourServices` & Unique Service Names:** Added `_penpad._tcp` and `_http._tcp` to `Info.plist` and hostname-scoped Bonjour names (`PenPad (<host>)`) for clean Local Network discovery.
+- **Bilingual iPad Setup Guide (`ios/README.md`):** Step-by-step EN/FA guide covering SideStore/AltStore auto-refresh, free 7-day Xcode signing, and AWDL direct mode.
+
 ## [1.3.0] - 2027-01-01
 
 ### Added
