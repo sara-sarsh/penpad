@@ -103,7 +103,7 @@ Go to **System Settings → Privacy & Security → Accessibility** and enable **
 2. Click **Send Link via AirDrop to iPad** in PenPad (or scan the **QR code**). Select the **`🌐 Bonjour (.local)`** option if your Wi-Fi IP changes often.
 3. In Safari, tap **Share → Add to Home Screen** for a permanent fullscreen tablet experience.
 
-> *Note on AirDrop:* Apple limits AirDrop to one-shot file/URL transfers (Safari PWAs cannot stream 120 Hz input directly over AWDL without a shared Wi-Fi/hotspot or USB-C cable). PenPad's Mac host already enables Bonjour + `includePeerToPeer = true` (`_penpad._tcp`).
+> *Note on AirDrop:* Apple limits AirDrop to one-shot file/URL transfers (Safari PWAs cannot stream 120 Hz input directly over AWDL without a shared Wi-Fi/hotspot or USB-C cable). **Need true router-free, cable-free AWDL just like AirDrop?** Use the native companion app in **[`ios/`](ios/README.md)** (`PenPadiOS-unsigned.ipa` built automatically by GitHub Actions for **SideStore / AltStore** or free 7-day Xcode signing).
 
 ---
 
