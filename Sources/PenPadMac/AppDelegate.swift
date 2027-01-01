@@ -20,7 +20,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var pathMonitor: NWPathMonitor?
     private let pathQueue = DispatchQueue(label: "com.sara.penpad.path", qos: .utility)
 
+    private struct IPOption: Equatable {
+        let host: String
+        let isUSB: Bool
+        let isBonjour: Bool
+    }
+
     private var interfaces: [NetworkInterfaceAddress] = []
+    private var ipOptions: [IPOption] = []
     private var selectedIP: String = "127.0.0.1"
     private var currentCocoaRegion: CGRect = .zero
     private var isCustomRegion: Bool = false
@@ -45,6 +52,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var qrImageView: NSImageView!
     private var urlField: NSTextField!
     private var copyBtn: NSButton!
+    private var airdropBtn: NSButton!
     private var ipPopup: NSPopUpButton!
     private var refreshBtn: NSButton!
     private var regionTitle: NSTextField!
@@ -59,6 +67,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var testFeedbackLabel: NSTextField!
     private var menuStatusItem: NSMenuItem!
     private var menuOpenItem: NSMenuItem!
+    private var menuAirDropItem: NSMenuItem!
     private var menuRegionItem: NSMenuItem!
     private var menuTestItem: NSMenuItem!
     private var menuPauseItem: NSMenuItem!
@@ -244,6 +253,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         menuOpenItem = NSMenuItem(title: L10n.menuOpenWindow, action: #selector(showControlWindow), keyEquivalent: "")
         menu.addItem(menuOpenItem)
+        menuAirDropItem = NSMenuItem(title: L10n.menuAirDrop, action: #selector(airdropURLClicked), keyEquivalent: "")
+        menu.addItem(menuAirDropItem)
         menuRegionItem = NSMenuItem(title: L10n.menuSelectRegion, action: #selector(selectRegionClicked), keyEquivalent: "")
         menu.addItem(menuRegionItem)
         menuTestItem = NSMenuItem(title: L10n.menuTestCursor, action: #selector(testCursorClicked), keyEquivalent: "")
@@ -269,7 +280,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private func setupControlWindow() {
         let width: CGFloat = 390
-        let height: CGFloat = 678
+        let height: CGFloat = 716
         controlWindow = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: width, height: height),
             styleMask: [.titled, .closable, .miniaturizable],
@@ -383,7 +394,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         y += 88
 
         // QR Card
-        let qrCard = NSView(frame: NSRect(x: 20, y: y, width: width - 40, height: 266))
+        let qrCard = NSView(frame: NSRect(x: 20, y: y, width: width - 40, height: 304))
         qrCard.wantsLayer = true
         qrCard.layer?.backgroundColor = NSColor(calibratedRed: 0.13, green: 0.15, blue: 0.20, alpha: 1.0).cgColor
         qrCard.layer?.cornerRadius = 14
@@ -414,20 +425,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         urlField.isBordered = false
         urlField.backgroundColor = NSColor(white: 0.0, alpha: 0.25)
         urlField.textColor = NSColor(calibratedRed: 0.45, green: 0.85, blue: 1.0, alpha: 1.0)
-        urlField.font = NSFont.monospacedSystemFont(ofSize: 13, weight: .semibold)
+        urlField.font = NSFont.monospacedSystemFont(ofSize: 11.5, weight: .semibold)
         urlField.alignment = .center
         urlField.wantsLayer = true
         urlField.layer?.cornerRadius = 6
-        urlField.frame = NSRect(x: 16, y: 209, width: width - 134, height: 24)
+        urlField.frame = NSRect(x: 14, y: 209, width: width - 130, height: 24)
         qrCard.addSubview(urlField)
 
         copyBtn = NSButton(title: L10n.copy, target: self, action: #selector(copyURLClicked))
         copyBtn.bezelStyle = .rounded
         copyBtn.font = NSFont.systemFont(ofSize: 11.5, weight: .semibold)
-        copyBtn.frame = NSRect(x: width - 110, y: 207, width: 54, height: 28)
+        copyBtn.frame = NSRect(x: width - 108, y: 207, width: 54, height: 28)
         qrCard.addSubview(copyBtn)
 
-        ipPopup = NSPopUpButton(frame: NSRect(x: 16, y: 237, width: width - 134, height: 22), pullsDown: false)
+        ipPopup = NSPopUpButton(frame: NSRect(x: 14, y: 237, width: width - 130, height: 22), pullsDown: false)
         ipPopup.font = NSFont.systemFont(ofSize: 11)
         ipPopup.target = self
         ipPopup.action = #selector(ipSelectionChanged)
@@ -435,11 +446,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         refreshBtn = NSButton(title: "↻", target: self, action: #selector(refreshIPClicked))
         refreshBtn.bezelStyle = .rounded
-        refreshBtn.frame = NSRect(x: width - 110, y: 235, width: 54, height: 24)
+        refreshBtn.frame = NSRect(x: width - 108, y: 235, width: 54, height: 24)
         refreshBtn.toolTip = L10n.refreshIPTooltip
         qrCard.addSubview(refreshBtn)
 
-        y += 276
+        airdropBtn = NSButton(title: L10n.airdropBtn, target: self, action: #selector(airdropURLClicked))
+        airdropBtn.bezelStyle = .rounded
+        airdropBtn.font = NSFont.systemFont(ofSize: 11.5, weight: .semibold)
+        if let sym = NSImage(systemSymbolName: "paperplane.fill", accessibilityDescription: "AirDrop") {
+            sym.isTemplate = true
+            airdropBtn.image = sym
+            airdropBtn.imagePosition = .imageLeading
+        }
+        airdropBtn.frame = NSRect(x: 14, y: 266, width: width - 68, height: 28)
+        qrCard.addSubview(airdropBtn)
+
+        y += 314
 
         // Region card
         let regionCard = NSView(frame: NSRect(x: 20, y: y, width: width - 40, height: 134))
@@ -547,6 +569,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         restartBannerBtn.title = L10n.restartPenPad
         qrHint.stringValue = L10n.qrHint
         copyBtn.title = L10n.copy
+        airdropBtn.title = L10n.airdropBtn
         refreshBtn.toolTip = L10n.refreshIPTooltip
         regionTitle.stringValue = L10n.regionTitle
         regionTitle.alignment = AppLanguage.current.isRTL ? .right : .left
@@ -558,6 +581,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         quitBtn.title = L10n.quitBtn
 
         menuOpenItem.title = L10n.menuOpenWindow
+        menuAirDropItem.title = L10n.menuAirDrop
         menuRegionItem.title = L10n.menuSelectRegion
         menuTestItem.title = L10n.menuTestCursor
         menuPauseItem.title = isPaused ? L10n.menuResume : L10n.menuPause
@@ -570,10 +594,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         updateRegionUI()
         updateTelemetryUI(count: lastEventCount, summary: lastEventSummary)
         updateConnectionState(count: clientCount)
-        if interfaces.isEmpty {
-            ipPopup.removeAllItems()
-            ipPopup.addItem(withTitle: L10n.noWifi)
+        refreshInterfaces(force: true)
+    }
+
+    @objc private func airdropURLClicked() {
+        var host = selectedIP
+        if host == "127.0.0.1" {
+            if let bonjour = NetworkUtils.localBonjourHost(), !interfaces.isEmpty {
+                host = bonjour
+            } else {
+                testFeedbackLabel.textColor = NSColor.systemOrange
+                testFeedbackLabel.stringValue = L10n.airdropNoNetwork
+                return
+            }
         }
+        guard let url = URL(string: "http://\(host):\(httpPort)"),
+              let service = NSSharingService(named: .sendViaAirDrop),
+              service.canPerform(withItems: [url]) else {
+            testFeedbackLabel.textColor = NSColor.systemOrange
+            testFeedbackLabel.stringValue = L10n.airdropUnavailable
+            return
+        }
+        service.perform(withItems: [url])
+        testFeedbackLabel.textColor = NSColor.systemCyan
+        testFeedbackLabel.stringValue = L10n.airdropOpened
     }
 
     @objc private func copyURLClicked() {
@@ -590,8 +634,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     @objc private func ipSelectionChanged() {
         let idx = ipPopup.indexOfSelectedItem
-        if idx >= 0 && idx < interfaces.count {
-            selectedIP = interfaces[idx].address
+        if idx >= 0 && idx < ipOptions.count {
+            selectedIP = ipOptions[idx].host
             updateQRAndURL()
         }
     }
@@ -721,21 +765,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         interfaces = latest
         let nowHasUSB = interfaces.contains(where: { $0.isUSB })
+        let bonjourHost = NetworkUtils.localBonjourHost()
+
+        ipOptions.removeAll()
         ipPopup.removeAllItems()
         if interfaces.isEmpty {
             selectedIP = "127.0.0.1"
+            ipOptions.append(IPOption(host: "127.0.0.1", isUSB: false, isBonjour: false))
             ipPopup.addItem(withTitle: L10n.noWifi)
+            if let bonjour = bonjourHost {
+                ipOptions.append(IPOption(host: bonjour, isUSB: false, isBonjour: true))
+                ipPopup.addItem(withTitle: L10n.bonjourLabel(bonjour))
+            }
         } else {
             for iface in interfaces {
+                ipOptions.append(IPOption(host: iface.address, isUSB: iface.isUSB, isBonjour: false))
                 ipPopup.addItem(withTitle: iface.displayLabel)
+            }
+            if let bonjour = bonjourHost {
+                ipOptions.append(IPOption(host: bonjour, isUSB: false, isBonjour: true))
+                ipPopup.addItem(withTitle: L10n.bonjourLabel(bonjour))
             }
             // Auto-switch to USB-C as soon as an iPad cable interface appears
             if !prevHadUSB && nowHasUSB, let usb = interfaces.first(where: { $0.isUSB }) {
                 selectedIP = usb.address
-            } else if !interfaces.contains(where: { $0.address == selectedIP }) {
-                selectedIP = interfaces[0].address
+            } else if !ipOptions.contains(where: { $0.host == selectedIP }) {
+                selectedIP = ipOptions[0].host
             }
-            if let idx = interfaces.firstIndex(where: { $0.address == selectedIP }) {
+            if let idx = ipOptions.firstIndex(where: { $0.host == selectedIP }) {
                 ipPopup.selectItem(at: idx)
             }
         }
@@ -746,8 +803,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let url = "http://\(selectedIP):\(httpPort)"
         urlField.stringValue = url
         qrImageView.image = makeQRCode(for: url, size: 300)
-        let isUSBSelected = interfaces.first(where: { $0.address == selectedIP })?.isUSB == true
-        qrHint.stringValue = isUSBSelected ? L10n.qrHintUSB : L10n.qrHint
+        if let opt = ipOptions.first(where: { $0.host == selectedIP }) {
+            if opt.isUSB {
+                qrHint.stringValue = L10n.qrHintUSB
+            } else if opt.isBonjour {
+                qrHint.stringValue = L10n.qrHintBonjour
+            } else {
+                qrHint.stringValue = L10n.qrHint
+            }
+        } else {
+            qrHint.stringValue = L10n.qrHint
+        }
     }
 
     private func makeQRCode(for text: String, size: CGFloat) -> NSImage? {

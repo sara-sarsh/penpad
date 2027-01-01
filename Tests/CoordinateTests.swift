@@ -214,6 +214,51 @@ enum CoordinateTests {
         assertEqual(sorted.first?.name, "en8", "USB-C interface sorted first ahead of Wi-Fi")
         assertEqual(sorted[1].name, "en0", "Wi-Fi sorted second")
 
+        // 14. v1.3.0: live cursor snapshot, relative continuity, center_cursor, Bonjour host
+        assertEqual(PenPadCommand.parse("cmd|center_cursor"), .centerCursor, "Parse center_cursor")
+
+        let region = CGRect(x: 100, y: 50, width: 1000, height: 500)
+        let insideSnap = InputInjector.makeCursorSnapshot(location: CGPoint(x: 600, y: 300), in: region)
+        assertEqual(insideSnap.inRegion, true, "Midpoint cursor is inside region")
+        assertTrue(approx(CGFloat(insideSnap.nx), 0.5) && approx(CGFloat(insideSnap.ny), 0.5), "Midpoint normalizes to (0.5, 0.5)")
+
+        let edgeSnap = InputInjector.makeCursorSnapshot(location: CGPoint(x: 1100, y: 550), in: region)
+        assertEqual(edgeSnap.inRegion, true, "Max edge cursor is inclusively inside region")
+
+        let outsideSnap = InputInjector.makeCursorSnapshot(location: CGPoint(x: 1200, y: 20), in: region)
+        assertEqual(outsideSnap.inRegion, false, "Out-of-bounds cursor reports inRegion == false")
+        assertTrue(outsideSnap.nx > 1.0 && outsideSnap.ny < 0.0, "Out-of-bounds normalized coords remain unclamped for indicator")
+
+        let activeBase = InputInjector.resolveRelativeBase(
+            cached: CGPoint(x: 500, y: 250),
+            systemLocation: CGPoint(x: 120, y: 80),
+            elapsedSinceLastRel: 0.008,
+            region: region
+        )
+        assertEqual(activeBase, CGPoint(x: 500, y: 250), "Active 120Hz relative motion uses cached internal point (no lag drop)")
+
+        let idleBase = InputInjector.resolveRelativeBase(
+            cached: CGPoint(x: 500, y: 250),
+            systemLocation: CGPoint(x: 120, y: 80),
+            elapsedSinceLastRel: 0.25,
+            region: region
+        )
+        assertEqual(idleBase, CGPoint(x: 120, y: 80), "Idle relative motion re-syncs from real macOS cursor")
+
+        let clampedIdle = InputInjector.resolveRelativeBase(
+            cached: CGPoint(x: 500, y: 250),
+            systemLocation: CGPoint(x: 9999, y: -50),
+            elapsedSinceLastRel: 1.0,
+            region: region
+        )
+        assertEqual(clampedIdle, CGPoint(x: 1100, y: 50), "Re-synced relative base clamps to active region")
+
+        assertEqual(NetworkUtils.normalizeBonjourHost("MacBook-Pro"), "MacBook-Pro.local", "Append .local to bare hostname")
+        assertEqual(NetworkUtils.normalizeBonjourHost("macbook-pro.local."), "macbook-pro.local", "Preserve .local and strip trailing dot")
+        assertEqual(NetworkUtils.normalizeBonjourHost("my-mac.corp.example"), "my-mac.local", "Use first label for Bonjour .local")
+        assertEqual(NetworkUtils.normalizeBonjourHost("localhost"), nil, "Reject localhost for Bonjour")
+        assertEqual(NetworkUtils.normalizeBonjourHost("  "), nil, "Reject empty hostname")
+
         print("ALL CoordinateTests PASSED (100%)")
     }
 }

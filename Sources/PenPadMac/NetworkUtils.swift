@@ -97,6 +97,23 @@ enum NetworkUtils {
         return sortInterfaces(unique)
     }
 
+    static func normalizeBonjourHost(_ raw: String) -> String? {
+        let trimmed = raw
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "."))
+        guard !trimmed.isEmpty, trimmed.lowercased() != "localhost" else { return nil }
+        if trimmed.lowercased().hasSuffix(".local") {
+            return trimmed
+        }
+        let firstLabel = trimmed.split(separator: ".").first.map(String.init) ?? trimmed
+        guard !firstLabel.isEmpty, firstLabel.lowercased() != "localhost" else { return nil }
+        return "\(firstLabel).local"
+    }
+
+    static func localBonjourHost() -> String? {
+        return normalizeBonjourHost(ProcessInfo.processInfo.hostName)
+    }
+
     static func primaryIPv4() -> String {
         return localIPv4Addresses().first?.address ?? "127.0.0.1"
     }

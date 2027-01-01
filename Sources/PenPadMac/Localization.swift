@@ -50,6 +50,7 @@ enum L10n {
     }
 
     static var menuOpenWindow: String { s(en: "Open PenPad Window", fa: "باز کردن پنجره PenPad") }
+    static var menuAirDrop: String { s(en: "Share Link via AirDrop", fa: "ارسال لینک با AirDrop") }
     static var menuSelectRegion: String { s(en: "Select Writing Region", fa: "انتخاب کادر نوشتن روی مک") }
     static var menuTestCursor: String { s(en: "Test Cursor Movement", fa: "تست حرکت موس") }
     static var menuPause: String { s(en: "Pause Input", fa: "توقف موقت (Pause)") }
@@ -73,8 +74,16 @@ enum L10n {
     static var openSettings: String { s(en: "Open Settings", fa: "باز کردن تنظیمات") }
     static var restartPenPad: String { s(en: "Restart PenPad", fa: "ریستارت PenPad") }
 
-    static var qrHint: String { s(en: "Scan QR code with iPad camera (same Wi-Fi)", fa: "دوربین آیپد را روی QR کد بگیرید (روی یک Wi-Fi)") }
+    static var qrHint: String { s(en: "Scan QR or send via AirDrop (same Wi-Fi / hotspot)", fa: "QR کد را اسکن کنید یا با AirDrop به آیپد بفرستید") }
     static var qrHintUSB: String { s(en: "🔌 USB-C detected! If VPN is ON, bypass 169.254.0.0/16", fa: "🔌 کابل USB-C شناسایی شد! اگر VPN روشن است 169.254.0.0/16 را Direct کنید") }
+    static var qrHintBonjour: String { s(en: "🌐 Bonjour (.local) — stable URL even if IP changes", fa: "🌐 آدرس ثابت Bonjour (.local) — حتی با تغییر IP") }
+    static func bonjourLabel(_ host: String) -> String {
+        s(en: "🌐 Bonjour (.local) — \(host)", fa: "🌐 ثابت (.local) — \(host)")
+    }
+    static var airdropBtn: String { s(en: "Send Link via AirDrop to iPad", fa: "ارسال لینک با AirDrop به آیپد") }
+    static var airdropOpened: String { s(en: "AirDrop sheet opened — tap your iPad to launch Safari.", fa: "پنجره AirDrop باز شد — روی آیپد بزنید تا در Safari باز شود.") }
+    static var airdropUnavailable: String { s(en: "AirDrop unavailable — connect Wi-Fi/Hotspot or scan QR.", fa: "AirDrop در دسترس نیست — Wi-Fi/هات‌اسپات را روشن کنید یا QR بزنید.") }
+    static var airdropNoNetwork: String { s(en: "Connect Wi-Fi, Hotspot, or USB-C before AirDropping the link.", fa: "قبل از AirDrop، مک و آیپد را به Wi-Fi یا هات‌اسپات وصل کنید.") }
     static var copy: String { s(en: "Copy", fa: "کپی") }
     static func copied(_ url: String) -> String { s(en: "Copied: \(url)", fa: "آدرس کپی شد: \(url)") }
     static var refreshIPTooltip: String { s(en: "Refresh local IP", fa: "بروزرسانی IP") }

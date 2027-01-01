@@ -1,6 +1,6 @@
 # PenPad Technical Specification (`SPEC.md`)
 
-**Status:** Active (`v1.2.0` — Initial Persian & English Scribble Mode live via Apple Vision; enhanced HTR/gestures on `v2.0` roadmap)  
+**Status:** Active (`v1.3.0` — Live Mac cursor sync, Smart Mouse/Tablet mode, AirDrop URL share + Bonjour P2P readiness, Note-Taking Quick Bar, & Apple Vision Persian/English Scribble)  
 **Repository:** `https://github.com/sara-sarsh/penpad`  
 **License:** MIT
 
@@ -11,16 +11,19 @@
 ### 1.1 Architecture
 - **macOS Host (`PenPad.app`, Swift 5, zero external dependencies):**
   - `AppDelegate.swift`: Menu bar status item, bilingual EN/FA control window, QR pairing, region picker trigger, demand-driven App Nap, `NWPathMonitor`, conditional Accessibility timer.
-  - `Server.swift`: `Network.framework` HTTP (`:8765`, live sibling `Web/` priority, `/health`, `/telemetry`) + WebSocket (`:8766`, newline-batched low-latency pipe protocol).
-  - `InputInjector.swift`: `CoreGraphics` (`CGEvent`) injector for absolute/relative pointer motion, clicks, scrolling, shortcuts, modifiers, rolling telemetry buffer, and battery-aware cursor sampling.
+  - `Server.swift`: `Network.framework` HTTP (`:8765`, live sibling `Web/` priority, `/health`, `/telemetry`) + WebSocket (`:8766`, newline-batched low-latency pipe protocol), `includePeerToPeer = true`, Bonjour advertising (`_http._tcp`, `_penpad._tcp`), and `25 Hz` change-filtered cursor broadcast loop (cancelled when idle/disconnected).
+  - `InputInjector.swift`: `CoreGraphics` (`CGEvent`) injector for absolute/relative pointer motion (cached 120 Hz relative base with `120 ms` idle re-sync), clicks, `cmd|center_cursor`, scrolling, shortcuts, modifiers, rolling telemetry buffer, and battery-aware cursor sampling.
   - `RegionOverlay.swift`: Multi-monitor region selector overlay and click-through guide border window.
   - `Localization.swift`: Persistent EN/FA string table with live switching.
-  - `NetworkUtils.swift`: Local IPv4 interface discovery & prioritization (`en0`, `en1`, `bridge100`).
+  - `NetworkUtils.swift`: Local IPv4 discovery (USB-C `en*` `169.254.x.x` prioritized, VPN `utun*` excluded) + Bonjour `.local` hostname normalization.
 - **iPad Client (`Web/index.html`, `Web/manifest.json`):**
   - Self-contained, zero-CDN Safari/PWA client.
-  - Default **non-selecting Cursor mode** + **Double-Tap & Drag** selection/draw + adaptive left-thumb **Drag / Hover** button + continuous **Write** mode toggle.
-  - Pixel-space One-Euro smoothing (`minCutoff=6.5, beta=0.18, dCutoff=5.0`), capacitive liftoff-hook removal, Absolute (`100% / 75% / 60% 1:1 / 50%` + `±20px` offset) and Relative (`0.4×–2.5×` + linear/smart accel) mapping.
+  - Default **Smart (`auto`)** mapping: **Relative (Mouse-like)** in Cursor mode (lift & continue from anywhere with persistent live Mac cursor ring) and **Absolute (Wacom 1:1 Tablet)** in Write mode.
+  - Compact flex `#notesBar` quick bar for `Smart/Mouse/Tablet`, `60% (1:1)` scale, paper theme, ghost ink, `↑/↓` scroll, `↓ Next Page` (scroll + clear), and `◎ Center`.
+  - Pixel-space One-Euro smoothing (`minCutoff=6.5, beta=0.18, dCutoff=5.0`), capacitive liftoff-hook removal, fractional sub-pixel relative delta carry, Absolute (`100% / 75% / 60% 1:1 / 50%` + `±20px` offset), and Relative (`0.4×–2.5×` + linear/smart accel) mapping.
   - Battery optimizations: O(1) incremental ink rendering, optional `60 Hz` Battery Saver (`1×` DPR), idle Wake Lock release, throttled `4 Hz` DOM updates.
+- **Wireless / AirDrop Transport Note:**
+  - Apple restricts AirDrop to one-shot file/URL transfers and does **not** expose router-free AWDLPeer-to-Peer streaming to plain Safari HTTP PWAs. PenPad ships **1-click AirDrop URL launch** (`NSSharingService(.sendViaAirDrop)`) + stable `.local` Bonjour addressing for effortless wireless pairing over shared Wi-Fi, Personal Hotspot, or Mac Internet Sharing, and enables `includePeerToPeer = true` + `_penpad._tcp` advertising on the macOS host to stay ready for a future native iPad client using direct AWDL.
 
 ### 1.2 Operational Invariants
 - Compile with `swiftc -swift-version 5` on macOS 13+.

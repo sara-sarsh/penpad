@@ -29,6 +29,14 @@ struct TelemetrySample {
     let errPx: Double
 }
 
+struct CursorSnapshot: Equatable {
+    let nx: Double
+    let ny: Double
+    let x: Double
+    let y: Double
+    let inRegion: Bool
+}
+
 enum PenPadCommand: Equatable {
     case penDown(nx: Double, ny: Double, pressure: Double, rawNx: Double?, rawNy: Double?, tIpadMs: Double?)
     case penDrag(nx: Double, ny: Double, pressure: Double, rawNx: Double?, rawNy: Double?, tIpadMs: Double?)
@@ -45,6 +53,7 @@ enum PenPadCommand: Equatable {
     case deleteChars(Int)
     case checkFocus
     case fullScreenRegion
+    case centerCursor
     case scroll(dx: Double, dy: Double)
     case rightClick
     case ping
@@ -61,6 +70,7 @@ enum PenPadCommand: Equatable {
         if trimmed == "scribble_warmup" { return .scribbleWarmup }
         if trimmed == "focus_check" { return .checkFocus }
         if trimmed == "cmd|fullscreen_region" { return .fullScreenRegion }
+        if trimmed == "cmd|center_cursor" { return .centerCursor }
 
         if trimmed.hasPrefix("scribble|") {
             let json = String(trimmed.dropFirst("scribble|".count))
@@ -173,6 +183,7 @@ final class InputInjector {
     private var _isPaused: Bool = false
     private var _activeModifiers: CGEventFlags = []
     private var _lastPoint: CGPoint
+    private var _lastRelSyncTime: TimeInterval = 0
     private var _isPenDown: Bool = false
     private var _lastDownTime: TimeInterval = 0
     private var _lastDownPoint: CGPoint = .zero
@@ -274,6 +285,59 @@ final class InputInjector {
         return CGPoint(
             x: min(max(pt.x, minX), maxX),
             y: min(max(pt.y, minY), maxY)
+        )
+    }
+
+    static func resolveRelativeBase(
+        cached: CGPoint,
+        systemLocation: CGPoint?,
+        elapsedSinceLastRel: TimeInterval,
+        region: CGRect,
+        maxCacheAge: TimeInterval = 0.12
+    ) -> CGPoint {
+        // Keep internal cursor position during active 120Hz relative streaming so lagging
+        // CGEvent cursor reads never drop deltas; re-sync from macOS when idle.
+        let useCached = elapsedSinceLastRel >= 0 && elapsedSinceLastRel < maxCacheAge
+        let raw = useCached ? cached : (systemLocation ?? cached)
+        return clampPoint(raw, to: region)
+    }
+
+    static func makeCursorSnapshot(location: CGPoint, in region: CGRect) -> CursorSnapshot {
+        let w = max(region.width, 1)
+        let h = max(region.height, 1)
+        let nx = Double((location.x - region.origin.x) / w)
+        let ny = Double((location.y - region.origin.y) / h)
+        let inRegion = location.x >= region.minX && location.x <= region.maxX &&
+            location.y >= region.minY && location.y <= region.maxY
+        return CursorSnapshot(
+            nx: nx.isFinite ? nx : 0.5,
+            ny: ny.isFinite ? ny : 0.5,
+            x: location.x.isFinite ? Double(location.x) : 0.0,
+            y: location.y.isFinite ? Double(location.y) : 0.0,
+            inRegion: inRegion
+        )
+    }
+
+    func cursorSnapshot() -> CursorSnapshot {
+        let now = ProcessInfo.processInfo.systemUptime
+        stateLock.lock()
+        let region = _activeRegion
+        let fallback = _lastPoint
+        let relActive = (_lastRelSyncTime > 0) && ((now - _lastRelSyncTime) < 0.12)
+        stateLock.unlock()
+
+        let loc = relActive ? fallback : (CGEvent(source: nil)?.location ?? fallback)
+        return Self.makeCursorSnapshot(location: loc, in: region)
+    }
+
+    private func resolvedRelativeBaseLocked(now: TimeInterval) -> CGPoint {
+        let elapsed = _lastRelSyncTime > 0 ? (now - _lastRelSyncTime) : .infinity
+        let sysLoc = (elapsed < 0.12) ? nil : CGEvent(source: nil)?.location
+        return Self.resolveRelativeBase(
+            cached: _lastPoint,
+            systemLocation: sysLoc,
+            elapsedSinceLastRel: elapsed,
+            region: _activeRegion
         )
     }
 
@@ -634,6 +698,9 @@ final class InputInjector {
             recordTelemetry("focus_check", isRealInput: false)
         case .fullScreenRegion:
             recordTelemetry("fullscreen_region", isRealInput: false)
+        case .centerCursor:
+            recordTelemetry("cmd:center_cursor", isRealInput: false)
+            handleCenterCursor()
         case let .scroll(dx, dy):
             recordTelemetry("scroll")
             handleScroll(dx: dx, dy: dy)
@@ -692,6 +759,7 @@ final class InputInjector {
         _lastDownTime = now
         _lastDownPoint = point
         _lastPoint = point
+        _lastRelSyncTime = 0
         _isPenDown = true
         let clickState = _clickState
         let mods = _activeModifiers
@@ -732,6 +800,7 @@ final class InputInjector {
         }
         let point = Self.mapNormalized(nx: CGFloat(nx), ny: CGFloat(ny), in: _activeRegion)
         _lastPoint = point
+        _lastRelSyncTime = 0
         let clickState = _clickState
         let mods = _activeModifiers
         stateLock.unlock()
@@ -759,6 +828,7 @@ final class InputInjector {
         guard !_isPaused else { stateLock.unlock(); return }
         let point = Self.mapNormalized(nx: CGFloat(nx), ny: CGFloat(ny), in: _activeRegion)
         _lastPoint = point
+        _lastRelSyncTime = 0
         guard _isPenDown else { stateLock.unlock(); return }
         _isPenDown = false
         let clickState = _clickState
@@ -790,6 +860,7 @@ final class InputInjector {
         let mods = _activeModifiers
         _isPenDown = false
         _lastPoint = point
+        _lastRelSyncTime = 0
         stateLock.unlock()
 
         if needsRelease,
@@ -809,12 +880,26 @@ final class InputInjector {
 
     // MARK: - Relative Mode Handlers
 
+    func handleCenterCursor() {
+        stateLock.lock()
+        guard !_isPaused else { stateLock.unlock(); return }
+        let point = CGPoint(x: _activeRegion.midX, y: _activeRegion.midY)
+        _lastPoint = point
+        _lastRelSyncTime = 0
+        let mods = _activeModifiers
+        stateLock.unlock()
+
+        if let move = CGEvent(mouseEventSource: eventSource, mouseType: .mouseMoved, mouseCursorPosition: point, mouseButton: .left) {
+            move.flags = mods
+            move.post(tap: .cghidEventTap)
+        }
+    }
+
     func handleRelDown(tIpadMs: Double? = nil) {
         stateLock.lock()
         guard !_isPaused else { stateLock.unlock(); return }
-        let base = CGEvent(source: nil)?.location ?? _lastPoint
-        let point = Self.clampPoint(base, to: _activeRegion)
         let now = ProcessInfo.processInfo.systemUptime
+        let point = resolvedRelativeBaseLocked(now: now)
         let dist = hypot(point.x - _lastDownPoint.x, point.y - _lastDownPoint.y)
 
         if (now - _lastDownTime) < 0.32 && dist < 14.0 {
@@ -825,6 +910,7 @@ final class InputInjector {
         _lastDownTime = now
         _lastDownPoint = point
         _lastPoint = point
+        _lastRelSyncTime = now
         _isPenDown = true
         let clickState = _clickState
         let mods = _activeModifiers
@@ -845,11 +931,13 @@ final class InputInjector {
     func handleRelDrag(dx: Double, dy: Double, tIpadMs: Double? = nil) {
         stateLock.lock()
         guard !_isPaused else { stateLock.unlock(); return }
-        let base = CGEvent(source: nil)?.location ?? _lastPoint
+        let now = ProcessInfo.processInfo.systemUptime
+        let base = resolvedRelativeBaseLocked(now: now)
         let region = _activeRegion
         let point = Self.clampPoint(CGPoint(x: base.x + CGFloat(dx), y: base.y + CGFloat(dy)), to: region)
         let wasDown = _isPenDown
         _lastPoint = point
+        _lastRelSyncTime = now
         let clickState = _clickState
         let mods = _activeModifiers
         stateLock.unlock()
@@ -873,9 +961,11 @@ final class InputInjector {
     func handleRelUp(tIpadMs: Double? = nil) {
         stateLock.lock()
         guard !_isPaused else { stateLock.unlock(); return }
+        let now = ProcessInfo.processInfo.systemUptime
         let region = _activeRegion
-        let point = Self.clampPoint(CGEvent(source: nil)?.location ?? _lastPoint, to: region)
+        let point = resolvedRelativeBaseLocked(now: now)
         _lastPoint = point
+        _lastRelSyncTime = now
         guard _isPenDown else { stateLock.unlock(); return }
         _isPenDown = false
         let clickState = _clickState
@@ -896,7 +986,8 @@ final class InputInjector {
     func handleRelHover(dx: Double, dy: Double, tIpadMs: Double? = nil) {
         stateLock.lock()
         guard !_isPaused else { stateLock.unlock(); return }
-        let base = CGEvent(source: nil)?.location ?? _lastPoint
+        let now = ProcessInfo.processInfo.systemUptime
+        let base = resolvedRelativeBaseLocked(now: now)
         let region = _activeRegion
         let point = Self.clampPoint(CGPoint(x: base.x + CGFloat(dx), y: base.y + CGFloat(dy)), to: region)
         let needsRelease = _isPenDown
@@ -905,6 +996,7 @@ final class InputInjector {
         let mods = _activeModifiers
         _isPenDown = false
         _lastPoint = point
+        _lastRelSyncTime = now
         stateLock.unlock()
 
         if needsRelease,
@@ -929,7 +1021,9 @@ final class InputInjector {
     func handleRightClick() {
         stateLock.lock()
         guard !_isPaused else { stateLock.unlock(); return }
-        let point = _lastPoint
+        let now = ProcessInfo.processInfo.systemUptime
+        let point = resolvedRelativeBaseLocked(now: now)
+        _lastPoint = point
         let mods = _activeModifiers
         stateLock.unlock()
 
