@@ -3,6 +3,21 @@
 All notable changes to **PenPad** are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.3.0] - 2027-01-01
+
+### Added
+- **Live 2-Way Mac Cursor Overlay:** `PenPadServer` now broadcasts real Mac cursor coordinates (`{"type":"cursor","nx","ny","x","y","inRegion"}`) at up to `25 Hz` **only while a client is connected and the cursor moved ≥ `0.5 px`** (timer cancelled completely when disconnected for 0% idle battery). The iPad canvas keeps rendering a glowing cyan ring (amber dashed when outside region) even after lifting the stylus or moving the Mac trackpad.
+- **Smart Mouse/Tablet Mapping (`mappingMode: 'auto'`, new default):** **Cursor** mode automatically uses **Relative (Mouse-like)** motion so lifting the pen and touching anywhere continues smoothly from the previous Mac position; **Write** mode switches to **Absolute (Wacom-style 1:1)** mapping for comfortable note-taking. Existing `v1.2` users are migrated once automatically without losing preferences.
+- **1-Click AirDrop URL Share & Bonjour `.local`:** Added **Send Link via AirDrop to iPad** (`NSSharingService(.sendViaAirDrop)`) in the Mac control window and menu bar, a stable `http://<host>.local:8765` option in the address selector, and `includePeerToPeer = true` + Bonjour advertising (`_http._tcp`, `_penpad._tcp`) on both listeners.
+- **Note-Taking Quick Bar (`#notesBar`):** Non-overlapping flex header above the pad with 1-tap `Smart / Mouse / Tablet` switching, `100% / 75% / 60% (1:1) / 50%` scale, paper theme (`Ruled / Dots / Paper / Black`), Ghost Ink (`Stay / Fade / Off`), `↑ / ↓` Scroll, **`↓ Next Page`** (scrolls Mac down & clears local ghost ink), and `◎ Center Cursor` (`cmd|center_cursor`) with live `Mac(x,y)` readout.
+
+### Fixed
+- **Relative Mode Delta Loss (`InputInjector.swift`):** Kept internal `_lastPoint` during active 120 Hz relative streaming (`< 120 ms`) instead of reading lagging `CGEvent(source: nil)?.location`, while re-syncing cleanly from macOS when idle so physical mouse moves are respected.
+- **Sub-Pixel Relative Delta Carry (`Web/index.html`):** Accumulated fractional `relRemX`/`relRemY` so tiny stylus movements are never dropped.
+- **Variable Shadowing Crash in `pointerdown` (`Web/index.html`):** Renamed local timestamp `const t` → `const ts` so `t('dragSelectHud')` no longer threw during double-tap-and-drag in Cursor mode.
+- **Scribble Aux Hold HUD:** `updateAuxButtonVisual()` now shows the Cursor HUD when holding `Cursor` in Scribble mode.
+- **CI Runner Revert:** Switched retired `macos-14` runner back to `macos-latest` (with `timeout-minutes: 30` and fast `ubuntu-latest` `Web CI`).
+
 ## [1.2.1] - 2026-12-30
 
 ### Fixed

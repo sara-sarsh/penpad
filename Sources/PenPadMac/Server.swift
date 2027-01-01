@@ -16,6 +16,8 @@ final class PenPadServer {
     private var httpListener: NWListener?
     private var wsListener: NWListener?
     private var wsClients: [ObjectIdentifier: NWConnection] = [:]
+    private var cursorTimer: DispatchSourceTimer?
+    private var lastBroadcastCursor: CursorSnapshot?
 
     private let webRootURL: URL
     private var currentConfigRect: CGRect
@@ -79,6 +81,7 @@ final class PenPadServer {
                 conn.cancel()
             }
             self.wsClients.removeAll()
+            self.stopCursorTimer()
             self.notifyClientCount()
         }
     }
@@ -91,6 +94,13 @@ final class PenPadServer {
             for conn in self.wsClients.values {
                 self.sendText(payload, over: conn)
             }
+            self.sendCursorBroadcast(force: true)
+        }
+    }
+
+    func broadcastCursorNow(force: Bool = false) {
+        netQueue.async { [weak self] in
+            self?.sendCursorBroadcast(force: force)
         }
     }
 
@@ -113,15 +123,62 @@ final class PenPadServer {
         return "{\"type\":\"config\",\"w\":\(w),\"h\":\(h),\"wsPort\":\(wsPort)}"
     }
 
+    private func makeCursorJSON(_ snap: CursorSnapshot) -> String {
+        return String(
+            format: "{\"type\":\"cursor\",\"nx\":%.4f,\"ny\":%.4f,\"x\":%.0f,\"y\":%.0f,\"inRegion\":%@}",
+            locale: Locale(identifier: "en_US_POSIX"),
+            snap.nx,
+            snap.ny,
+            snap.x,
+            snap.y,
+            snap.inRegion ? "true" : "false"
+        )
+    }
+
+    private func startCursorTimerIfNeeded() {
+        guard cursorTimer == nil, !wsClients.isEmpty else { return }
+        let timer = DispatchSource.makeTimerSource(queue: netQueue)
+        timer.schedule(deadline: .now() + .milliseconds(40), repeating: .milliseconds(40), leeway: .milliseconds(10))
+        timer.setEventHandler { [weak self] in
+            self?.sendCursorBroadcast(force: false)
+        }
+        cursorTimer = timer
+        timer.resume()
+    }
+
+    private func stopCursorTimer() {
+        cursorTimer?.cancel()
+        cursorTimer = nil
+        lastBroadcastCursor = nil
+    }
+
+    private func sendCursorBroadcast(force: Bool) {
+        guard !wsClients.isEmpty else { return }
+        let snap = injector.cursorSnapshot()
+        if !force, let prev = lastBroadcastCursor {
+            let moved = hypot(snap.x - prev.x, snap.y - prev.y)
+            if moved < 0.5 && snap.inRegion == prev.inRegion {
+                return
+            }
+        }
+        lastBroadcastCursor = snap
+        let payload = makeCursorJSON(snap)
+        for conn in wsClients.values {
+            sendText(payload, over: conn)
+        }
+    }
+
     // MARK: - HTTP Server
 
     private func startHTTPListener() {
         guard let port = NWEndpoint.Port(rawValue: httpPort) else { return }
         let params = NWParameters.tcp
         params.allowLocalEndpointReuse = true
+        params.includePeerToPeer = true
 
         do {
             let listener = try NWListener(using: params, on: port)
+            listener.service = NWListener.Service(name: "PenPad", type: "_http._tcp")
             listener.stateUpdateHandler = { [weak self] state in
                 if case .failed(let error) = state {
                     self?.reportError("HTTP server error: \(error.localizedDescription)")
@@ -312,6 +369,7 @@ final class PenPadServer {
         guard let port = NWEndpoint.Port(rawValue: wsPort) else { return }
         let params = NWParameters.tcp
         params.allowLocalEndpointReuse = true
+        params.includePeerToPeer = true
 
         let tcpOptions = params.defaultProtocolStack.transportProtocol as? NWProtocolTCP.Options
         tcpOptions?.noDelay = true
@@ -322,6 +380,7 @@ final class PenPadServer {
 
         do {
             let listener = try NWListener(using: params, on: port)
+            listener.service = NWListener.Service(name: "PenPad", type: "_penpad._tcp")
             listener.stateUpdateHandler = { [weak self] state in
                 if case .failed(let error) = state {
                     self?.reportError("WebSocket server error: \(error.localizedDescription)")
@@ -347,6 +406,10 @@ final class PenPadServer {
                 self.notifyClientCount()
                 let cfg = self.makeConfigJSON(for: self.currentConfigRect)
                 self.sendText(cfg, over: conn)
+                let snap = self.injector.cursorSnapshot()
+                self.lastBroadcastCursor = snap
+                self.sendText(self.makeCursorJSON(snap), over: conn)
+                self.startCursorTimerIfNeeded()
                 self.receiveNext(on: conn)
             case .failed, .cancelled:
                 self.removeClient(conn)
@@ -437,6 +500,10 @@ final class PenPadServer {
                 self?.onRequestFullScreenRegion?()
             }
 
+        case .centerCursor:
+            injector.dispatch(cmd)
+            sendCursorBroadcast(force: true)
+
         case let .scribbleCommit(json):
             injector.dispatch(cmd)
             guard let data = json.data(using: .utf8),
@@ -498,6 +565,9 @@ final class PenPadServer {
     private func removeClient(_ conn: NWConnection) {
         let id = ObjectIdentifier(conn)
         if wsClients.removeValue(forKey: id) != nil {
+            if wsClients.isEmpty {
+                stopCursorTimer()
+            }
             notifyClientCount()
         }
     }

@@ -290,6 +290,89 @@
       display: flex;
     }
 
+    /* Quick Notes & Mapping Bar (flex header — never overlaps padFrame or modeHud) */
+    #notesBar {
+      display: none;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 5px;
+      flex-shrink: 0;
+      z-index: 20;
+      padding: 6px 10px 2px;
+      touch-action: none;
+    }
+
+    #notesBar.open {
+      display: flex;
+    }
+
+    .notes-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 5px;
+      background: rgba(15, 20, 32, 0.88);
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      border-radius: 12px;
+      padding: 4px 8px;
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.4);
+      backdrop-filter: blur(10px);
+    }
+
+    .note-pill {
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.06);
+      color: #e2e8f0;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 4px 9px;
+      border-radius: 8px;
+      cursor: pointer;
+      white-space: nowrap;
+      touch-action: manipulation;
+    }
+
+    .note-pill.accent {
+      background: rgba(14, 165, 233, 0.22);
+      border-color: rgba(56, 189, 248, 0.55);
+      color: #bae6fd;
+    }
+
+    .note-pill.primary {
+      background: rgba(16, 185, 129, 0.22);
+      border-color: rgba(52, 211, 153, 0.55);
+      color: #a7f3d0;
+    }
+
+    .note-pill:active {
+      transform: scale(0.95);
+    }
+
+    #quickCursorCoords {
+      font-size: 10px;
+      color: #7dd3fc;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      padding: 2px 6px;
+      direction: ltr;
+      white-space: nowrap;
+    }
+
+    #quickCursorCoords.outside {
+      color: #fcd34d;
+    }
+
+    .notes-group {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .notes-group.hidden {
+      display: none;
+    }
+
     .scribble-row {
       position: relative;
       display: flex;
@@ -669,6 +752,24 @@
           <span id="scribbleStatusText"></span>
         </div>
       </div>
+      <div id="notesBar">
+        <div class="notes-row">
+          <button class="note-pill accent" id="btnQuickMapping" type="button">Smart</button>
+          <div class="notes-group hidden" id="notesWriteGroup">
+            <button class="note-pill" id="btnQuickScale" type="button">100%</button>
+            <button class="note-pill" id="btnQuickTheme" type="button">Ruled</button>
+            <button class="note-pill" id="btnQuickGhost" type="button">Stay</button>
+            <div class="scr-sep"></div>
+            <button class="note-pill" id="btnQuickScrollUp" type="button" title="Scroll Up">↑</button>
+            <button class="note-pill" id="btnQuickScrollDown" type="button" title="Scroll Down">↓</button>
+            <button class="note-pill primary" id="btnQuickNextPage" type="button">↓+🧹</button>
+          </div>
+          <div class="notes-group" id="notesCursorGroup">
+            <button class="note-pill" id="btnQuickCenter" type="button">◎ Center</button>
+            <span id="quickCursorCoords">Mac(—)</span>
+          </div>
+        </div>
+      </div>
       <div id="padWrap">
         <div id="modeHud"></div>
         <div id="debugStatus">Connecting...</div>
@@ -710,10 +811,19 @@
       <div class="setting-block">
         <div class="setting-title"><span id="lblMappingMode">Mapping Mode</span></div>
         <div class="seg" data-setting="mappingMode">
-          <button data-value="absolute" data-i18n="mapAbs">Absolute (Tablet)</button>
-          <button data-value="relative" data-i18n="mapRel">Relative (Speed)</button>
+          <button data-value="auto" data-i18n="mapAuto">Smart</button>
+          <button data-value="relative" data-i18n="mapRel">Mouse</button>
+          <button data-value="absolute" data-i18n="mapAbs">Tablet</button>
         </div>
         <div id="noteMappingMode" class="setting-note"></div>
+      </div>
+
+      <div class="setting-block">
+        <div class="setting-title"><span id="lblShowMacCursor">Show Mac Cursor on iPad</span></div>
+        <div class="seg" data-setting="showMacCursor">
+          <button data-value="on" data-i18n="cursorShowOn">On</button>
+          <button data-value="off" data-i18n="cursorShowOff">Off</button>
+        </div>
       </div>
 
       <div id="relativeSpeedBlock" class="setting-block">
@@ -840,9 +950,23 @@
         inputAll: 'Pen + Touch',
         noteInputMode: 'Auto enables strict palm rejection if your stylus reports "pen"; capacitive styluses work out of the box.',
         lblMappingMode: 'Mapping Mode',
-        mapAbs: 'Absolute (Tablet)',
-        mapRel: 'Relative (Speed)',
-        noteMappingMode: 'Absolute maps every iPad spot directly to the Mac region. Relative works like a smooth trackpad.',
+        mapAuto: 'Smart (Mouse/Tablet)',
+        mapAbs: 'Tablet (Absolute)',
+        mapRel: 'Mouse (Relative)',
+        lblShowMacCursor: 'Show Mac Cursor on iPad',
+        cursorShowOn: 'On',
+        cursorShowOff: 'Off',
+        noteMappingMode: 'Smart (recommended): Mouse/Relative in Cursor mode (lift & continue from anywhere), Absolute Tablet in Write mode for 1:1 note-taking.',
+        quickMapSmartMouse: '⚡ Smart: Mouse',
+        quickMapSmartTablet: '⚡ Smart: Tablet',
+        quickMapMouse: '🖱️ Mouse',
+        quickMapTablet: '✍️ Tablet',
+        quickCenter: '◎ Center',
+        quickNextPage: '↓ Next Page',
+        quickCursorOut: 'OUT',
+        centeredHud: '◎ Cursor centered',
+        nextPageHud: '↓ Next page (scrolled & cleared)',
+        mapSwitchedHud: 'Mapping: ',
         lblRelSpeed: 'Relative Cursor Speed',
         lblRelAccel: 'Acceleration',
         accelOff: 'Linear (Exact)',
@@ -873,7 +997,7 @@
         fullscreen: 'Fullscreen',
         clearInk: 'Clear Ink',
         resetCal: 'Reset Calibration',
-        hintHtml: '<strong>Controls:</strong><br/>• <strong>Cursor mode (default):</strong> Moving the stylus moves the Mac cursor WITHOUT selecting text. <strong>Double-tap & drag</strong> to select text or draw.<br/>• Hold <strong>✏️ Drag</strong> with your other hand in Cursor mode to select immediately without double-tapping.<br/>• Switch to <strong>✏️ Write</strong> for continuous drawing/handwriting; hold <strong>✋ Hover</strong> to aim without drawing.<br/>• In Safari: Share → <strong>Add to Home Screen</strong> for permanent fullscreen.',
+        hintHtml: '<strong>Controls:</strong><br/>• <strong>Smart Mode (default):</strong> <strong>Cursor</strong> acts like a mouse (lift & move from anywhere — live cyan ring always shows the Mac cursor). <strong>Double-tap & drag</strong> or hold <strong>Drag</strong> to select.<br/>• Switch to <strong>✏️ Write</strong> for 1:1 Absolute note-taking; use the quick bar above the pad for <strong>60% (1:1)</strong>, paper style, ghost ink, and <strong>↓ Next Page</strong>.<br/>• Wireless tip: click <strong>Send Link via AirDrop</strong> on the Mac PenPad window to launch Safari on iPad without a cable.<br/>• In Safari: Share → <strong>Add to Home Screen</strong> for permanent fullscreen.',
         connectedHud: 'Connected to Mac',
         penDetectedHud: 'Pen-only mode enabled (palm rejection ON)',
         dragSelectHud: '✏️ Select / Drag active',
@@ -929,10 +1053,24 @@
         inputPen: 'فقط قلم',
         inputAll: 'قلم + لمس',
         noteInputMode: 'در حالت خودکار اگر قلم پروتکل pen بفرستد، ضد لمس کف دست خودکار فعال می‌شود؛ قلم‌های خازنی هم فوراً کار می‌کنند.',
-        lblMappingMode: 'حالت نگاشت (مطلق / نسبی)',
-        mapAbs: 'مطلق (قلم نوری)',
-        mapRel: 'نسبی (سرعت دلخواه)',
-        noteMappingMode: 'مطلق: هر نقطه آیپد دقیقاً به همان نقطه کادر مک می‌رود. نسبی: مثل ترک‌پد با سرعت دلخواه.',
+        lblMappingMode: 'حالت حرکت (هوشمند / موس / قلم نوری)',
+        mapAuto: 'هوشمند (موس/قلم)',
+        mapAbs: 'قلم نوری (مطلق)',
+        mapRel: 'موس (نسبی)',
+        lblShowMacCursor: 'نمایش موقعیت کرسر مک روی آیپد',
+        cursorShowOn: 'روشن',
+        cursorShowOff: 'خاموش',
+        noteMappingMode: 'هوشمند (پیشنهادی): در حالت اشاره‌گر مثل موس نسبی کار می‌کند (دست را بردارید و از هر جای آیپد ادامه دهید) و در حالت نوشتن/جزوه مثل قلم نوری مطلق ۱:۱ است.',
+        quickMapSmartMouse: '⚡ هوشمند: موس',
+        quickMapSmartTablet: '⚡ هوشمند: قلم',
+        quickMapMouse: '🖱️ موس نسبی',
+        quickMapTablet: '✍️ قلم مطلق',
+        quickCenter: '◎ مرکز',
+        quickNextPage: '↓ صفحه بعد',
+        quickCursorOut: 'خارج کادر',
+        centeredHud: '◎ کرسر به مرکز منتقل شد',
+        nextPageHud: '↓ صفحه بعد (اسکرول و پاک شد)',
+        mapSwitchedHud: 'حالت حرکت: ',
         lblRelSpeed: 'سرعت حرکت نسبی',
         lblRelAccel: 'شتاب حرکت',
         accelOff: 'خطی (دقیق)',
@@ -963,7 +1101,7 @@
         fullscreen: 'تمام‌صفحه',
         clearInk: 'پاک‌کردن رد قلم',
         resetCal: 'بازنشانی کالیبراسیون',
-        hintHtml: '<strong>راهنمای سریع:</strong><br/>• <strong>حالت اشاره‌گر (پیش‌فرض):</strong> جابه‌جایی قلم فقط نشانگر را تکان می‌دهد و متنی انتخاب نمی‌شود. برای انتخاب یا کشیدن، <strong>دوبار ضربه بزنید و نگه دارید / بکشید</strong>.<br/>• با دست مخالف می‌توانید دکمه <strong>✏️ انتخاب</strong> را نگه دارید تا بدون دابل‌تپ انتخاب/درگ کنید.<br/>• برای نوشتن مداوم، حالت را روی <strong>✏️ نوشتن</strong> بگذارید (دکمه کناری تبدیل به <strong>✋ Hover</strong> می‌شود).<br/>• در Safari: از منوی Share گزینه <strong>Add to Home Screen</strong> را بزنید.',
+        hintHtml: '<strong>راهنمای سریع:</strong><br/>• <strong>حالت هوشمند (پیش‌فرض):</strong> در حالت <strong>اشاره‌گر</strong> مثل موس کار می‌کند (هر جا دستتان را بردارید، از همان موقعیت قبلی ادامه می‌دهد و حلقه آبی روی آیپد مکان کرسر مک را نشان می‌دهد). برای انتخاب متن <strong>دوبار ضربه بزنید و بکشید</strong>.<br/>• برای <strong>جزوه‌نویسی</strong> حالت <strong>✏️ نوشتن</strong> را بزنید تا به حالت قلم نوری مطلق بروید و از نوار سریع بالای صفحه (<strong>۶۰٪ ۱:۱</strong>، کاغذ خط‌دار، رد قلم و <strong>↓ صفحه بعد</strong>) استفاده کنید.<br/>• برای اتصال بی‌سیم سریع: در پنجره PenPad روی مک دکمه <strong>ارسال لینک با AirDrop</strong> را بزنید.<br/>• در Safari: از منوی Share گزینه <strong>Add to Home Screen</strong> را بزنید.',
         connectedHud: 'متصل به مک',
         penDetectedHud: 'حالت فقط قلم فعال شد (ضد لمس کف دست)',
         dragSelectHud: '✏️ حالت انتخاب / کشیدن فعال',
@@ -1010,7 +1148,8 @@
     const DEFAULT_SETTINGS = {
       lang: detectLang(),
       inputMode: 'auto',       // 'auto' | 'pen' | 'all'
-      mappingMode: 'absolute', // 'absolute' | 'relative'
+      mappingMode: 'auto',     // 'auto' (Smart) | 'relative' (Mouse) | 'absolute' (Tablet)
+      showMacCursor: 'on',     // 'on' | 'off'
       relativeSpeed: 0.8,      // 0.4 .. 2.5
       relativeAccel: 'off',    // 'off' | 'smart'
       areaScale: '100',        // '100' | '75' | '60' | '50'
@@ -1023,10 +1162,18 @@
       scribbleAutoCommit: 'auto', // 'auto' | 'manual'
       scribbleAutoSpace: 'on', // 'on' | 'off'
       theme: 'ruled-dark',     // 'ruled-dark' | 'grid-dark' | 'paper-light' | 'black'
-      sidebarSide: 'right'     // 'right' | 'left'
+      sidebarSide: 'right',    // 'right' | 'left'
+      v2MappingMigrated: false
     };
 
     const settings = Object.assign({}, DEFAULT_SETTINGS, loadSettings());
+    // One-time migration from v1.2 default ('absolute') to Smart ('auto') so cursor lifting works immediately.
+    if (!settings.v2MappingMigrated) {
+      settings.mappingMode = 'auto';
+      settings.showMacCursor = 'on';
+      settings.v2MappingMigrated = true;
+      saveSettings();
+    }
     function t(key) {
       const dict = I18N[settings.lang] || I18N.en;
       return dict[key] || I18N.en[key] || key;
@@ -1195,6 +1342,18 @@
     const btnScrRetype = document.getElementById('btnScrRetype');
     const btnScrUndoTyped = document.getElementById('btnScrUndoTyped');
     const scribbleStatusText = document.getElementById('scribbleStatusText');
+    const notesBar = document.getElementById('notesBar');
+    const notesWriteGroup = document.getElementById('notesWriteGroup');
+    const notesCursorGroup = document.getElementById('notesCursorGroup');
+    const btnQuickMapping = document.getElementById('btnQuickMapping');
+    const btnQuickScale = document.getElementById('btnQuickScale');
+    const btnQuickTheme = document.getElementById('btnQuickTheme');
+    const btnQuickGhost = document.getElementById('btnQuickGhost');
+    const btnQuickScrollUp = document.getElementById('btnQuickScrollUp');
+    const btnQuickScrollDown = document.getElementById('btnQuickScrollDown');
+    const btnQuickNextPage = document.getElementById('btnQuickNextPage');
+    const btnQuickCenter = document.getElementById('btnQuickCenter');
+    const quickCursorCoords = document.getElementById('quickCursorCoords');
 
     const settingsOverlay = document.getElementById('settingsOverlay');
     const btnCloseSettings = document.getElementById('btnCloseSettings');
@@ -1264,8 +1423,13 @@
     let lastIpadPx = { x: 0, y: 0 };
     let lastRelClient = null;
     let lastRelTime = null;
+    let relRemX = 0;
+    let relRemY = 0;
     let lastSentAbsRaw = null;
     let lastSentAbsFiltered = null;
+    let macCursor = { nx: 0.5, ny: 0.5, x: 0, y: 0, inRegion: true, visible: false };
+    let activeCursorPt = null;
+    let activeCursorIsHover = false;
     const sampleTimes = [];
     let currentHz = 0;
     let lastDebugUpdateMs = 0;
@@ -1318,6 +1482,42 @@
       send(`meta|${padW}|${padH}|${dpr.toFixed(2)}|${lastPointerTypeSeen}`);
     }
 
+    function effectiveMappingMode() {
+      if (settings.mappingMode === 'relative') return 'relative';
+      if (settings.mappingMode === 'absolute') return 'absolute';
+      if (scribbleMode) return 'relative';
+      return persistentMode === 'pointer' ? 'relative' : 'absolute';
+    }
+
+    function macToPadNormalized(nx, ny) {
+      if (effectiveMappingMode() === 'absolute') {
+        const scale = Math.min(1, Math.max(0.25, parseFloat(settings.areaScale) / 100 || 1));
+        const padMargin = (1 - scale) * 0.5;
+        const ox = (Number(settings.offsetX) || 0) / Math.max(1, macRegionW);
+        const oy = (Number(settings.offsetY) || 0) / Math.max(1, macRegionH);
+        const rawNx = (nx - padMargin - ox) / scale;
+        const rawNy = (ny - padMargin - oy) / scale;
+        const inPad = rawNx >= 0 && rawNx <= 1 && rawNy >= 0 && rawNy <= 1;
+        return { nx: clamp01(rawNx), ny: clamp01(rawNy), inPad };
+      }
+      const inPad = nx >= 0 && nx <= 1 && ny >= 0 && ny <= 1;
+      return { nx: clamp01(nx), ny: clamp01(ny), inPad };
+    }
+
+    function updateQuickCursorCoords() {
+      if (!quickCursorCoords) return;
+      if (!macCursor.visible) {
+        quickCursorCoords.textContent = 'Mac(—)';
+        quickCursorCoords.classList.remove('outside');
+        return;
+      }
+      const out = !macCursor.inRegion;
+      quickCursorCoords.textContent = out
+        ? `Mac(${macCursor.x},${macCursor.y}) · ${t('quickCursorOut')}`
+        : `Mac(${macCursor.x},${macCursor.y})`;
+      quickCursorCoords.classList.toggle('outside', out);
+    }
+
     function updateDebugStatus(force = false) {
       const now = performance.now();
       if (!force && (now - lastDebugUpdateMs) < 250) return;
@@ -1327,8 +1527,10 @@
         const modeTag = scribbleMode
           ? (auxHeld ? 'CURSOR' : `SCRIBBLE:${settings.scribbleScript.toUpperCase()}`)
           : (persistentMode === 'pointer' ? (tapDragEngaged || auxHeld ? 'SELECT' : 'CURSOR') : (auxHeld ? 'HOVER' : 'WRITE'));
+        const mapTag = effectiveMappingMode() === 'relative' ? 'REL' : 'ABS';
         const hzTag = settings.batterySaver === 'on' ? `${currentHz}Hz·ECO` : `${currentHz}Hz`;
-        debugStatus.textContent = `${modeTag} • ${lastPointerTypeSeen} • ${hzTag} • pad:${padW}×${padH} • iPad(${lastIpadPx.x},${lastIpadPx.y}) • tx:${sentEventCount}`;
+        const macTag = macCursor.visible ? `Mac(${macCursor.x},${macCursor.y})` : 'Mac(—)';
+        debugStatus.textContent = `${modeTag}:${mapTag} • ${lastPointerTypeSeen} • ${hzTag} • ${macTag} • iPad(${lastIpadPx.x},${lastIpadPx.y}) • tx:${sentEventCount}`;
         debugStatus.style.color = scribbleMode ? '#c4b5fd' : ((tapDragEngaged || (persistentMode === 'pointer' && auxHeld)) ? '#6ee7b7' : '#86efac');
       } else {
         debugStatus.textContent = `${t('statusOfflinePrefix')} ${lastWsUrl || ('ws://' + location.hostname + ':' + wsPort)}`;
@@ -1396,6 +1598,21 @@
               macRegionW = msg.w;
               macRegionH = msg.h;
               resizePad();
+            } else if (msg.type === 'cursor') {
+              const nx = Number(msg.nx);
+              const ny = Number(msg.ny);
+              if (Number.isFinite(nx) && Number.isFinite(ny)) {
+                macCursor = {
+                  nx,
+                  ny,
+                  x: Math.round(Number(msg.x) || 0),
+                  y: Math.round(Number(msg.y) || 0),
+                  inRegion: msg.inRegion !== false,
+                  visible: true
+                };
+                updateQuickCursorCoords();
+                renderCursorOverlay();
+              }
             } else if (msg.type === 'focus') {
               lastFocusState = { editable: !!msg.editable, app: msg.app || '' };
               updateScribbleFocusBadge();
@@ -1472,6 +1689,7 @@
 
       drawBackground();
       redrawInk();
+      renderCursorOverlay();
       sendMeta();
       updateCalibrationControlsUI();
       updateDebugStatus();
@@ -1648,13 +1866,72 @@
     }
 
     function drawCursorReticle(nx, ny, isHover) {
+      activeCursorPt = (nx === null || ny === null) ? null : { nx, ny };
+      activeCursorIsHover = !!isHover;
+      renderCursorOverlay();
+    }
+
+    function renderCursorOverlay() {
       cursorCtx.clearRect(0, 0, padW, padH);
-      if (nx === null || ny === null) return;
-      const x = nx * padW;
-      const y = ny * padH;
+      if (scribbleMode && !auxHeld) return;
+
+      const isRel = effectiveMappingMode() === 'relative';
+      const isDragging = tapDragEngaged || (persistentMode === 'pointer' && auxHeld);
+
+      // Persistent live Mac cursor position (stays visible even when hand is lifted!)
+      if (settings.showMacCursor !== 'off' && macCursor.visible) {
+        const mapped = macToPadNormalized(macCursor.nx, macCursor.ny);
+        const mx = mapped.nx * padW;
+        const my = mapped.ny * padH;
+        const outside = !macCursor.inRegion || !mapped.inPad;
+        const ringColor = outside
+          ? '#fbbf24'
+          : (isDragging && isRel ? '#34d399' : '#38bdf8');
+
+        cursorCtx.save();
+        if (outside) cursorCtx.setLineDash([4, 3]);
+        cursorCtx.strokeStyle = ringColor;
+        cursorCtx.lineWidth = (activeCursorPt && isRel) ? 2.1 : 1.7;
+        cursorCtx.beginPath();
+        cursorCtx.arc(mx, my, outside ? 10 : (activeCursorPt && isRel ? 12 : 9.5), 0, Math.PI * 2);
+        cursorCtx.stroke();
+        cursorCtx.setLineDash([]);
+
+        cursorCtx.fillStyle = outside ? 'rgba(251, 191, 36, 0.26)' : 'rgba(56, 189, 248, 0.22)';
+        cursorCtx.beginPath();
+        cursorCtx.arc(mx, my, 8.5, 0, Math.PI * 2);
+        cursorCtx.fill();
+
+        cursorCtx.fillStyle = ringColor;
+        cursorCtx.beginPath();
+        cursorCtx.arc(mx, my, 2.7, 0, Math.PI * 2);
+        cursorCtx.fill();
+
+        if (!outside) {
+          cursorCtx.strokeStyle = ringColor;
+          cursorCtx.lineWidth = 1.2;
+          cursorCtx.beginPath();
+          cursorCtx.moveTo(mx - 15, my); cursorCtx.lineTo(mx - 10, my);
+          cursorCtx.moveTo(mx + 10, my); cursorCtx.lineTo(mx + 15, my);
+          cursorCtx.moveTo(mx, my - 15); cursorCtx.lineTo(mx, my - 10);
+          cursorCtx.moveTo(mx, my + 10); cursorCtx.lineTo(mx, my + 15);
+          cursorCtx.stroke();
+        }
+        cursorCtx.restore();
+      }
+
+      // Active stylus touch feedback
+      if (!activeCursorPt) return;
+      const x = activeCursorPt.nx * padW;
+      const y = activeCursorPt.ny * padH;
 
       cursorCtx.save();
-      if (isHover) {
+      if (isRel) {
+        cursorCtx.fillStyle = isDragging ? 'rgba(52, 211, 153, 0.45)' : 'rgba(255, 255, 255, 0.28)';
+        cursorCtx.beginPath();
+        cursorCtx.arc(x, y, 4.2, 0, Math.PI * 2);
+        cursorCtx.fill();
+      } else if (activeCursorIsHover) {
         cursorCtx.strokeStyle = '#fbbf24';
         cursorCtx.lineWidth = 1.6;
         cursorCtx.beginPath();
@@ -1667,9 +1944,7 @@
         cursorCtx.moveTo(x, y + 5);  cursorCtx.lineTo(x, y + 16);
         cursorCtx.stroke();
       } else {
-        cursorCtx.fillStyle = tapDragEngaged || (persistentMode === 'pointer' && auxHeld)
-          ? 'rgba(52, 211, 153, 0.7)'
-          : 'rgba(56, 189, 248, 0.5)';
+        cursorCtx.fillStyle = isDragging ? 'rgba(52, 211, 153, 0.72)' : 'rgba(56, 189, 248, 0.55)';
         cursorCtx.beginPath();
         cursorCtx.arc(x, y, 4.8, 0, Math.PI * 2);
         cursorCtx.fill();
@@ -1748,7 +2023,46 @@
       padFrame.classList.toggle('scribble-active', scribbleMode && !auxHeld);
       padFrame.classList.toggle('drag-active', dragActive);
       padFrame.classList.toggle('hover-active', (scribbleMode ? auxHeld : effectiveHover()) && !dragActive);
+      updateNotesBarUI();
+      renderCursorOverlay();
       updateDebugStatus(true);
+    }
+
+    function updateNotesBarUI() {
+      if (!notesBar) return;
+      const open = !scribbleMode;
+      notesBar.classList.toggle('open', open);
+      if (!open) return;
+
+      const isPtr = persistentMode === 'pointer';
+      notesWriteGroup.classList.toggle('hidden', isPtr);
+      notesCursorGroup.classList.toggle('hidden', !isPtr);
+
+      if (settings.mappingMode === 'auto') {
+        btnQuickMapping.textContent = isPtr ? t('quickMapSmartMouse') : t('quickMapSmartTablet');
+      } else if (settings.mappingMode === 'relative') {
+        btnQuickMapping.textContent = t('quickMapMouse');
+      } else {
+        btnQuickMapping.textContent = t('quickMapTablet');
+      }
+
+      btnQuickScale.textContent = settings.areaScale === '60' ? '60% (1:1)' : `${settings.areaScale}%`;
+      const themeMap = {
+        'ruled-dark': t('themeRuled'),
+        'grid-dark': t('themeGrid'),
+        'paper-light': t('themePaper'),
+        'black': t('themeBlack')
+      };
+      btnQuickTheme.textContent = themeMap[settings.theme] || t('themeRuled');
+      const ghostMap = {
+        'stay': t('ghostStay'),
+        'fade': t('ghostFade'),
+        'off': t('ghostOff')
+      };
+      btnQuickGhost.textContent = ghostMap[settings.ghostInk] || t('ghostStay');
+      btnQuickCenter.textContent = t('quickCenter');
+      btnQuickNextPage.textContent = t('quickNextPage');
+      updateQuickCursorCoords();
     }
 
     // -----------------------------
@@ -1868,7 +2182,7 @@
     }
 
     function sendSingleClick(normPt, rawPt, ts) {
-      if (settings.mappingMode === 'relative') {
+      if (effectiveMappingMode() === 'relative') {
         send(`rd|${ts.toFixed(1)}\nru|${ts.toFixed(1)}`);
       } else {
         const mapped = applyAreaScaleAndOffset(normPt.nx, normPt.ny);
@@ -1892,7 +2206,7 @@
 
       // Palm-blocks-Pen fix: preempt stray touch if real pen arrives
       if (ptType === 'pen' && activePointerId !== null && activePointerType !== 'pen') {
-        if (settings.mappingMode === 'relative') {
+        if (effectiveMappingMode() === 'relative') {
           send(`ru|${(e.timeStamp || performance.now()).toFixed(1)}`);
         } else if (pointerDownPos) {
           const mappedPrev = applyAreaScaleAndOffset(pointerDownPos.nx, pointerDownPos.ny);
@@ -1911,6 +2225,7 @@
         activePointerType = null;
         tapDragEngaged = false;
         lastRelClient = null;
+        relRemX = 0; relRemY = 0;
         activeTouches.clear();
         gestureMaxCount = 0;
         lastTwoFingerCenter = null;
@@ -1926,7 +2241,7 @@
       if (ptType === 'touch' && activePointerId !== null && activePointerId !== e.pointerId) {
         if (pointerMovedDist < 10 && (performance.now() - pointerDownTime) < 160) {
           if (!activePointerIsHover) {
-            if (settings.mappingMode === 'relative') {
+            if (effectiveMappingMode() === 'relative') {
               send(`ru|${(e.timeStamp || performance.now()).toFixed(1)}`);
             } else if (pointerDownPos) {
               const mappedPrev = applyAreaScaleAndOffset(pointerDownPos.nx, pointerDownPos.ny);
@@ -1937,6 +2252,7 @@
           activePointerType = null;
           tapDragEngaged = false;
           lastRelClient = null;
+          relRemX = 0; relRemY = 0;
           currentStroke = null;
           redrawInk();
           handleGestureDown(e);
@@ -1962,7 +2278,7 @@
       }
 
       const raw = toNormalized(e.clientX, e.clientY);
-      const t = e.timeStamp || performance.now();
+      const ts = e.timeStamp || performance.now();
       const nowMs = performance.now();
 
       // Double-tap-and-drag check in Cursor mode
@@ -1984,10 +2300,11 @@
       filterX.reset();
       filterY.reset();
 
-      const smoothed = filterPoint(raw.nx, raw.ny, t);
+      const smoothed = filterPoint(raw.nx, raw.ny, ts);
       lastIpadPx = { x: Math.round(raw.nx * padW), y: Math.round(raw.ny * padH) };
       lastRelClient = { x: e.clientX, y: e.clientY };
-      lastRelTime = t;
+      lastRelTime = ts;
+      relRemX = 0; relRemY = 0;
       lastSentAbsRaw = raw;
       lastSentAbsFiltered = smoothed;
       recordSampleRate(nowMs);
@@ -1999,9 +2316,9 @@
 
       updateModeVisuals();
 
-      if (settings.mappingMode === 'relative') {
+      if (effectiveMappingMode() === 'relative') {
         if (!activePointerIsHover) {
-          send(`rd|${t.toFixed(1)}`);
+          send(`rd|${ts.toFixed(1)}`);
           drawCursorReticle(smoothed.nx, smoothed.ny, false);
           if (settings.ghostInk !== 'off') {
             currentStroke = { points: [{ nx: smoothed.nx, ny: smoothed.ny }], endedAt: null };
@@ -2019,11 +2336,11 @@
       } else {
         const mapped = applyAreaScaleAndOffset(smoothed.nx, smoothed.ny);
         if (activePointerIsHover) {
-          send(`h|${fmt(mapped.nx)}|${fmt(mapped.ny)}|${fmt(raw.nx)}|${fmt(raw.ny)}|${t.toFixed(1)}`);
+          send(`h|${fmt(mapped.nx)}|${fmt(mapped.ny)}|${fmt(raw.nx)}|${fmt(raw.ny)}|${ts.toFixed(1)}`);
           drawCursorReticle(smoothed.nx, smoothed.ny, true);
         } else {
           const p = (typeof e.pressure === 'number' && e.pressure > 0) ? e.pressure : 0.5;
-          send(`d|${fmt(mapped.nx)}|${fmt(mapped.ny)}|${p.toFixed(3)}|${fmt(raw.nx)}|${fmt(raw.ny)}|${t.toFixed(1)}`);
+          send(`d|${fmt(mapped.nx)}|${fmt(mapped.ny)}|${p.toFixed(3)}|${fmt(raw.nx)}|${fmt(raw.ny)}|${ts.toFixed(1)}`);
           drawCursorReticle(smoothed.nx, smoothed.ny, false);
           if (settings.ghostInk !== 'off') {
             currentStroke = { points: [{ nx: smoothed.nx, ny: smoothed.ny }], endedAt: null };
@@ -2048,7 +2365,7 @@
       }
 
       if (e.pointerId !== activePointerId) {
-        if (!scribbleMode && e.pointerType === 'pen' && e.buttons === 0 && settings.mappingMode === 'absolute') {
+        if (!scribbleMode && e.pointerType === 'pen' && e.buttons === 0 && effectiveMappingMode() === 'absolute') {
           const raw = toNormalized(e.clientX, e.clientY);
           const t = e.timeStamp || performance.now();
           const mapped = applyAreaScaleAndOffset(raw.nx, raw.ny);
@@ -2086,8 +2403,9 @@
         const t = e.timeStamp || performance.now();
         lastRelClient = { x: e.clientX, y: e.clientY };
         lastRelTime = t;
+        relRemX = 0; relRemY = 0;
         if (wantHover) {
-          if (settings.mappingMode === 'relative') {
+          if (effectiveMappingMode() === 'relative') {
             send(`ru|${t.toFixed(1)}`);
           } else {
             const mapped = applyAreaScaleAndOffset(raw.nx, raw.ny);
@@ -2103,7 +2421,7 @@
           drawCursorReticle(raw.nx, raw.ny, true);
         } else {
           activePointerIsHover = false;
-          if (settings.mappingMode === 'relative') {
+          if (effectiveMappingMode() === 'relative') {
             send(`rd|${t.toFixed(1)}`);
           } else {
             const mapped = applyAreaScaleAndOffset(raw.nx, raw.ny);
@@ -2129,7 +2447,7 @@
       const events = (typeof e.getCoalescedEvents === 'function') ? e.getCoalescedEvents() : [e];
       const rawList = (events && events.length > 0) ? events : [e];
       // BUG-04 fix: during hover, send only the latest coalesced point per frame to cut Wi-Fi/lag spikes
-      const list = (activePointerIsHover && settings.mappingMode === 'absolute') ? [rawList[rawList.length - 1]] : rawList;
+      const list = (activePointerIsHover && effectiveMappingMode() === 'absolute') ? [rawList[rawList.length - 1]] : rawList;
       const batch = [];
       let lastPt = null;
       const prevStrokeLen = currentStroke ? currentStroke.points.length : 0;
@@ -2146,7 +2464,7 @@
           pointerMovedDist = Math.max(pointerMovedDist, Math.hypot(ce.clientX - pointerDownClient.x, ce.clientY - pointerDownClient.y));
         }
 
-        if (settings.mappingMode === 'relative') {
+        if (effectiveMappingMode() === 'relative') {
           if (lastRelClient) {
             const baseSpeed = Number(settings.relativeSpeed) || 0.8;
             const rawDx = ce.clientX - lastRelClient.x;
@@ -2159,10 +2477,14 @@
                 accel = Math.min(1.45, 1.0 + (pxPerSec - 600) / 1800.0);
               }
             }
-            const dx = rawDx * baseSpeed * accel * (macRegionW / Math.max(1, padW));
-            const dy = rawDy * baseSpeed * accel * (macRegionH / Math.max(1, padH));
-            if (Math.abs(dx) > 0.05 || Math.abs(dy) > 0.05) {
-              batch.push(`${activePointerIsHover ? 'rh' : 'rm'}|${dx.toFixed(2)}|${dy.toFixed(2)}|${t.toFixed(1)}`);
+            relRemX += rawDx * baseSpeed * accel * (macRegionW / Math.max(1, padW));
+            relRemY += rawDy * baseSpeed * accel * (macRegionH / Math.max(1, padH));
+            const sendDx = Math.round(relRemX * 100) / 100;
+            const sendDy = Math.round(relRemY * 100) / 100;
+            if (Math.abs(sendDx) >= 0.1 || Math.abs(sendDy) >= 0.1) {
+              relRemX -= sendDx;
+              relRemY -= sendDy;
+              batch.push(`${activePointerIsHover ? 'rh' : 'rm'}|${sendDx.toFixed(2)}|${sendDy.toFixed(2)}|${t.toFixed(1)}`);
             }
           }
           lastRelClient = { x: ce.clientX, y: ce.clientY };
@@ -2226,7 +2548,7 @@
       const elapsed = performance.now() - pointerDownTime;
       const wasTapDrag = tapDragEngaged;
 
-      if (settings.mappingMode === 'relative') {
+      if (effectiveMappingMode() === 'relative') {
         if (activePointerIsHover) {
           if (scribbleMode && auxHeld && elapsed < 220 && pointerMovedDist < 12) {
             sendSingleClick(raw, raw, t);
@@ -2293,7 +2615,6 @@
         modeHud.classList.remove('show');
       }
 
-      drawCursorReticle(null, null, false);
       activePointerId = null;
       activePointerType = null;
       activePointerIsHover = effectiveHover();
@@ -2301,8 +2622,10 @@
       pointerDownClient = null;
       lastRelClient = null;
       lastRelTime = null;
+      relRemX = 0; relRemY = 0;
       lastSentAbsRaw = null;
       lastSentAbsFiltered = null;
+      drawCursorReticle(null, null, false);
       updateModeVisuals();
     }
 
@@ -2313,7 +2636,7 @@
       for (const evName of ['touchstart', 'touchmove', 'gesturestart', 'gesturechange', 'gestureend', 'contextmenu']) {
         el.addEventListener(evName, (e) => {
           if (settingsOverlay.classList.contains('open')) return;
-          if (e.target && e.target.closest && e.target.closest('#scribbleUI')) return;
+          if (e.target && e.target.closest && e.target.closest('#scribbleUI, #notesBar')) return;
           e.preventDefault();
         }, { passive: false });
       }
@@ -2391,7 +2714,7 @@
       btnHover.classList.toggle('holding', auxHeld);
       updateModeVisuals();
       if (auxHeld) {
-        showHud(persistentMode === 'pointer' ? t('dragSelectHud') : t('hoverHud'), 0);
+        showHud(scribbleMode ? t('cursorModeHud') : (persistentMode === 'pointer' ? t('dragSelectHud') : t('hoverHud')), 0);
       } else {
         modeHud.classList.remove('show');
       }
@@ -2423,11 +2746,70 @@
       activePointerIsHover = effectiveHover();
       updateModeVisuals();
       showHud(persistentMode === 'pointer' ? t('cursorModeHud') : t('writeModeHud'), 1300);
+      resizePad();
     });
 
-    for (const btn of [btnUndo, btnRedo, btnShift, btnRightClick, btnClear, btnSettings, btnLang, btnScribble, scribbleUI]) {
+    for (const btn of [btnUndo, btnRedo, btnShift, btnRightClick, btnClear, btnSettings, btnLang, btnScribble, scribbleUI, notesBar]) {
       isolateButton(btn);
     }
+
+    // Quick Notes & Mapping Bar actions
+    btnQuickMapping.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const order = ['auto', 'relative', 'absolute'];
+      const curIdx = order.indexOf(settings.mappingMode);
+      settings.mappingMode = order[(curIdx + 1) % order.length];
+      saveSettings();
+      applyAllSettingsUI();
+      const label = settings.mappingMode === 'auto'
+        ? t('mapAuto')
+        : (settings.mappingMode === 'relative' ? t('mapRel') : t('mapAbs'));
+      showHud(t('mapSwitchedHud') + label, 1300);
+    });
+    btnQuickScale.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const order = ['100', '75', '60', '50'];
+      const curIdx = order.indexOf(String(settings.areaScale));
+      settings.areaScale = order[(curIdx + 1) % order.length];
+      saveSettings();
+      applyAllSettingsUI();
+      showHud(btnQuickScale.textContent, 900);
+    });
+    btnQuickTheme.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const order = ['ruled-dark', 'grid-dark', 'paper-light', 'black'];
+      const curIdx = order.indexOf(settings.theme);
+      settings.theme = order[(curIdx + 1) % order.length];
+      saveSettings();
+      applyAllSettingsUI();
+    });
+    btnQuickGhost.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const order = ['stay', 'fade', 'off'];
+      const curIdx = order.indexOf(settings.ghostInk);
+      settings.ghostInk = order[(curIdx + 1) % order.length];
+      saveSettings();
+      applyAllSettingsUI();
+    });
+    btnQuickScrollUp.addEventListener('click', (e) => {
+      e.stopPropagation();
+      send('s|0|180');
+    });
+    btnQuickScrollDown.addEventListener('click', (e) => {
+      e.stopPropagation();
+      send('s|0|-180');
+    });
+    btnQuickNextPage.addEventListener('click', (e) => {
+      e.stopPropagation();
+      send('s|0|-380');
+      clearInk();
+      showHud(t('nextPageHud'), 1100);
+    });
+    btnQuickCenter.addEventListener('click', (e) => {
+      e.stopPropagation();
+      send('cmd|center_cursor');
+      showHud(t('centeredHud'), 900);
+    });
 
     btnScribble.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -2547,6 +2929,7 @@
       document.getElementById('noteInputMode').textContent = t('noteInputMode');
       document.getElementById('lblMappingMode').textContent = t('lblMappingMode');
       document.getElementById('noteMappingMode').textContent = t('noteMappingMode');
+      document.getElementById('lblShowMacCursor').textContent = t('lblShowMacCursor');
       document.getElementById('lblRelSpeed').textContent = t('lblRelSpeed');
       document.getElementById('lblRelAccel').textContent = t('lblRelAccel');
       document.getElementById('lblAreaScale').textContent = t('lblAreaScale');
@@ -2573,10 +2956,11 @@
     }
 
     function updateCalibrationControlsUI() {
-      const isRel = settings.mappingMode === 'relative';
-      relativeSpeedBlock.classList.toggle('hidden-block', !isRel);
-      areaScaleBlock.classList.toggle('hidden-block', isRel);
-      offsetBlock.classList.toggle('hidden-block', isRel);
+      const showRel = settings.mappingMode === 'relative' || settings.mappingMode === 'auto';
+      const showAbs = settings.mappingMode === 'absolute' || settings.mappingMode === 'auto';
+      relativeSpeedBlock.classList.toggle('hidden-block', !showRel);
+      areaScaleBlock.classList.toggle('hidden-block', !showAbs);
+      offsetBlock.classList.toggle('hidden-block', !showAbs);
 
       const speed = Number(settings.relativeSpeed) || 0.8;
       relativeSpeedSlider.value = String(speed);
