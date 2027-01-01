@@ -99,21 +99,21 @@ Go to **System Settings → Privacy & Security → Accessibility** and enable **
 
 ### 3. Connect your iPad
 
-1. Put Mac and iPad on the **same Wi-Fi or personal hotspot**.
-2. Scan the **QR code** in the PenPad window with your iPad camera.
+1. Put Mac and iPad on the **same Wi-Fi or personal hotspot** (or plug in a **USB-C cable** — auto-detected!).
+2. Click **Send Link via AirDrop to iPad** in PenPad (or scan the **QR code**). Select the **`🌐 Bonjour (.local)`** option if your Wi-Fi IP changes often.
 3. In Safari, tap **Share → Add to Home Screen** for a permanent fullscreen tablet experience.
+
+> *Note on AirDrop:* Apple limits AirDrop to one-shot file/URL transfers (Safari PWAs cannot stream 120 Hz input directly over AWDL without a shared Wi-Fi/hotspot or USB-C cable). PenPad's Mac host already enables Bonjour + `includePeerToPeer = true` (`_penpad._tcp`).
 
 ---
 
 ## Key Features & Controls
 
-### Non-Selecting Cursor & Double-Tap-and-Drag (Default)
-- **Move stylus:** Moves the Mac cursor **only** — no accidental text selection or stray ink.
-- **Single quick tap:** Left click.
-- **Double-tap & drag:** Immediately engages **Select / Drag / Draw** (emerald border indicator).
-- **Quick double-tap (no drag):** Standard double-click.
-- **Thumb `✏️ Drag` button:** Hold with your opposite hand to drag/select immediately without double-tapping.
-- **Mode toggle (`🖱️ Cursor` ↔ `✏️ Write`):** Switch to direct continuous writing/drawing anytime; the thumb button automatically adapts to **✋ Hover**.
+### Smart Mouse / Tablet Mode & Live Mac Cursor (Default in `v1.3.0`)
+- **Live Mac cursor on iPad:** A glowing cyan ring continuously tracks your real Mac cursor even after lifting the stylus or moving your Mac trackpad (amber dashed ring if outside the active region).
+- **Cursor mode (`🖱️ Cursor` — Mouse / Relative):** Lift your hand and start again anywhere on the iPad — the cursor smoothly continues from its previous Mac position without jumping or selecting text. **Double-tap & drag** (or hold **Drag**) to select.
+- **Write / Note-Taking mode (`✏️ Write` — Tablet / Absolute):** 1:1 graphics-tablet feel for writing notes directly on Mac. The compact quick bar above the canvas gives 1-tap access to **`Smart / Mouse / Tablet`**, **`100% / 75% / 60% (1:1) / 50%`** scale, **`Ruled / Dots / Paper / Black`** themes, Ghost Ink (`Stay / Fade / Off`), **`↑ / ↓`** scroll, and **`↓ Next Page`** (scrolls Mac down & clears local ghost ink).
+- **Thumb button:** Holds **Drag** in Cursor mode and **Hover** in Write mode.
 
 ### Persian & English Scribble Mode (`📝 Scribble`)
 - Tap **`📝 Scribble`** in the iPad sidebar to switch into offline handwriting-to-text mode.
